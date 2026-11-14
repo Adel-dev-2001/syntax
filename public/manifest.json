@@ -1,0 +1,24 @@
+{
+  "short_name": "Syntax",
+  "name": "Syntax - Conversational AI & Developer Workspace",
+  "description": "Client-side conversational AI and developer workspace built by Adel Mohamed with dynamic Google Gemini model discovery and sandboxed code execution.",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "48x48 72x72 96x96 128x128 256x256 512x512"
+    },
+    {
+      "src": "./logo.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "./",
+  "background_color": "#131316",
+  "theme_color": "#4f46e5",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": ["utilities", "productivity", "developer tools"]
+}

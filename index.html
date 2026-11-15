@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- translate="no" preserves technical UI labels, model identifiers, and inline code syntax -->
+<html lang="en" translate="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <!-- CSP restricts script/style/font origins to trusted CDN allowlists while allowing 'unsafe-inline' and https: connect/img for preview functionality; see README.md and SECURITY.md -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.tailwindcss.com https://code.jquery.com https://ajax.googleapis.com https://esm.sh; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self';"
+    />
+
+    <!-- Primary Title & Meta Information -->
+    <title>Syntax</title>
+    <meta
+      name="description"
+      content="Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser."
+    />
+    <meta name="author" content="Adel Mohamed" />
+    <meta
+      name="robots"
+      content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0d12" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://adel-dev-2001.github.io/syntax/" />
+
+    <!-- Favicon & PWA Icons -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.json" />
+
+    <!-- Mobile Web App Optimization -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Syntax" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://adel-dev-2001.github.io/syntax/" />
+    <meta property="og:site_name" content="Syntax" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Syntax – AI Chat &amp; Developer Workspace for Gemini" />
+    <meta
+      property="og:description"
+      content="Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser."
+    />
+    <meta property="og:image" content="https://adel-dev-2001.github.io/syntax/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Syntax – AI Chat &amp; Developer Workspace for Gemini" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Syntax – AI Chat &amp; Developer Workspace for Gemini" />
+    <meta
+      name="twitter:description"
+      content="Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser."
+    />
+    <meta name="twitter:image" content="https://adel-dev-2001.github.io/syntax/og-image.png" />
+
+    <!-- Schema.org JSON-LD Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://adel-dev-2001.github.io/syntax/#webapp",
+            "name": "Syntax",
+            "url": "https://adel-dev-2001.github.io/syntax/",
+            "description": "Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser.",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "All modern web browsers",
+            "browserRequirements": "Requires JavaScript. Requires HTML5.",
+            "softwareVersion": "1.0.0",
+            "license": "https://opensource.org/licenses/MIT",
+            "codeRepository": "https://github.com/Adel-dev-2001/syntax",
+            "author": {
+              "@type": "Person",
+              "@id": "https://adel-dev-2001.github.io/syntax/#creator"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Google Gemini API streaming chat with automatic model failover",
+              "Sandboxed HTML, SVG, Canvas, and Web Worker JavaScript runner",
+              "Browser-local chat history and session-scoped API key option",
+              "Markdown, JSON, and print-ready vector PDF conversation export",
+              "Custom system instructions and cross-session memory",
+              "Adaptive light and dark interface themes"
+            ]
+          },
+          {
+            "@type": "Person",
+            "@id": "https://adel-dev-2001.github.io/syntax/#creator",
+            "name": "Adel Mohamed",
+            "url": "https://github.com/Adel-dev-2001",
+            "jobTitle": "Software Developer",
+            "knowsAbout": [
+              "Computer Science",
+              "Algorithms and Data Structures",
+              "Web Engineering",
+              "Distributed Systems"
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Zero-Flicker Theme Initialization -->
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem('syntax_ai_settings_v1');
+          var theme = raw ? JSON.parse(raw).theme : 'light';
+          var root = document.documentElement;
+          if (theme === 'dark') {
+            root.classList.add('dark');
+            root.style.colorScheme = 'dark';
+            root.style.backgroundColor = '#0c0d12';
+          } else {
+            root.classList.remove('dark');
+            root.style.colorScheme = 'light';
+            root.style.backgroundColor = '#fafafa';
+          }
+        } catch {
+          // Storage access may fail in restricted browser contexts; default light theme stays active.
+        }
+      })();
+    </script>
+  </head>
+  <body
+    class="bg-[#fafafa] text-zinc-900 dark:bg-[#0c0d12] dark:text-zinc-100 font-sans antialiased overflow-hidden selection:bg-indigo-500/20 selection:text-indigo-400"
+  >
+    <div id="root">
+      <noscript>
+        <main
+          style="
+            max-width: 640px;
+            margin: 4rem auto;
+            padding: 1.5rem;
+            font-family: system-ui, sans-serif;
+            line-height: 1.6;
+          "
+        >
+          <h1>Syntax – AI Chat &amp; Developer Workspace for Gemini</h1>
+          <p>
+            Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini.
+            Bring your own API key. Chats are stored in your browser. This application requires
+            JavaScript to run.
+          </p>
+        </main>
+      </noscript>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

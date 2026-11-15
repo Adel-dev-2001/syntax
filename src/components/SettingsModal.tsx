@@ -1,0 +1,202 @@
+import React from 'react';
+import { X, Sliders, Brain, FileText, Trash2 } from 'lucide-react';
+import { AppSettings, GeminiModelInfo, ModelSyncError } from '../types/chat';
+import { AddToastFn } from '../hooks/useToasts';
+import { useSettingsModalState } from '../hooks/useSettingsModalState';
+import { GeneralTab } from './settings/GeneralTab';
+import { InstructionsTab } from './settings/InstructionsTab';
+import { MemoryTab } from './settings/MemoryTab';
+import { DataTab } from './settings/DataTab';
+import { SettingsConfirmDialog } from './settings/SettingsConfirmDialog';
+import { SettingsSidebarNav, SettingsTabItem } from './settings/SettingsSidebarNav';
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  settings: AppSettings;
+  onSave: (settings: AppSettings) => void;
+  onClearConversations: () => void;
+  availableModels?: GeminiModelInfo[];
+  isSyncingModels?: boolean;
+  syncError?: ModelSyncError | null;
+  onNotify?: AddToastFn;
+}
+
+/**
+ * Multi-tab Settings modal for API key setup, appearance, instructions, memory, and storage controls.
+ */
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  onClose,
+  settings,
+  onSave,
+  onClearConversations,
+  availableModels,
+  isSyncingModels = false,
+  syncError = null,
+  onNotify,
+}) => {
+  const {
+    activeTab,
+    setActiveTab,
+    formData,
+    setFormData,
+    testStatus,
+    setTestStatus,
+    testMessage,
+    probeReturnedUnverified,
+    modelList,
+    newMemoryText,
+    setNewMemoryText,
+    editingMemoryId,
+    setEditingMemoryId,
+    editingMemoryText,
+    setEditingMemoryText,
+    showKeyPassword,
+    setShowKeyPassword,
+    confirmDialog,
+    setConfirmDialog,
+    handleClearKey,
+    handleTestApiKey,
+    handleAddMemory,
+    handleStartEditMemory,
+    handleSaveEditMemory,
+    handleDeleteMemory,
+    handleClearAllMemories,
+    handleSave,
+  } = useSettingsModalState({
+    isOpen,
+    onClose,
+    settings,
+    onSave,
+    availableModels,
+    onNotify,
+  });
+
+  const tabs: SettingsTabItem[] = [
+    { id: 'general', label: 'General & API', sublabel: 'Model, theme & keys', icon: Sliders },
+    {
+      id: 'instructions',
+      label: 'Instructions',
+      sublabel: 'Custom rules & user profile',
+      icon: FileText,
+    },
+    {
+      id: 'memory',
+      label: 'Memory base',
+      sublabel: 'Cross-chat knowledge',
+      icon: Brain,
+      badge: formData.memoryItems?.length,
+    },
+    { id: 'data', label: 'Data controls', sublabel: 'Storage & reset options', icon: Trash2 },
+  ];
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/50 dark:bg-black/75 backdrop-blur-md animate-fade-in select-none">
+      <div className="w-full max-w-3xl rounded-3xl bg-white dark:bg-[#141418] border border-zinc-200 dark:border-white/10 shadow-2xl flex flex-col md:flex-row h-[600px] max-h-[90vh] overflow-hidden">
+        <SettingsSidebarNav
+          tabs={tabs}
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          hasApiKey={Boolean(formData.apiKey)}
+        />
+
+        <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#141418]">
+          <div className="p-4 px-6 border-b border-zinc-200 dark:border-white/[0.06] flex items-center justify-between bg-zinc-50/50 dark:bg-[#16161b]/50">
+            <div>
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-white tracking-tight">
+                {tabs.find((t) => t.id === activeTab)?.label}
+              </h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {tabs.find((t) => t.id === activeTab)?.sublabel}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors"
+              title="Close (Esc)"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 md:p-6 overflow-y-auto flex-1 space-y-4 text-xs text-zinc-700 dark:text-zinc-300">
+            {activeTab === 'general' && (
+              <GeneralTab
+                formData={formData}
+                savedApiKey={settings.apiKey}
+                setFormData={setFormData}
+                probeReturnedUnverified={probeReturnedUnverified}
+                isSyncingModels={isSyncingModels}
+                syncError={syncError}
+                showKeyPassword={showKeyPassword}
+                setShowKeyPassword={setShowKeyPassword}
+                testStatus={testStatus}
+                setTestStatus={setTestStatus}
+                testMessage={testMessage}
+                modelList={modelList}
+                onTestApiKey={() => void handleTestApiKey()}
+                onClearKey={handleClearKey}
+              />
+            )}
+
+            {activeTab === 'instructions' && (
+              <InstructionsTab formData={formData} setFormData={setFormData} />
+            )}
+
+            {activeTab === 'memory' && (
+              <MemoryTab
+                formData={formData}
+                setFormData={setFormData}
+                newMemoryText={newMemoryText}
+                setNewMemoryText={setNewMemoryText}
+                editingMemoryId={editingMemoryId}
+                setEditingMemoryId={setEditingMemoryId}
+                editingMemoryText={editingMemoryText}
+                setEditingMemoryText={setEditingMemoryText}
+                onAddMemory={handleAddMemory}
+                onStartEditMemory={handleStartEditMemory}
+                onSaveEditMemory={handleSaveEditMemory}
+                onDeleteMemory={handleDeleteMemory}
+                onClearAllMemories={handleClearAllMemories}
+              />
+            )}
+
+            {activeTab === 'data' && (
+              <DataTab
+                onRequestConfirm={setConfirmDialog}
+                onClearConversations={onClearConversations}
+                onClose={onClose}
+              />
+            )}
+          </div>
+
+          <div className="p-4 px-6 border-t border-zinc-200 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-[#16161b]/50 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-full hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white text-xs font-medium transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="px-5 py-2 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-zinc-200 text-xs font-semibold shadow-md transition-colors"
+            >
+              Save changes
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {confirmDialog && (
+        <SettingsConfirmDialog dialog={confirmDialog} onDismiss={() => setConfirmDialog(null)} />
+      )}
+    </div>
+  );
+};

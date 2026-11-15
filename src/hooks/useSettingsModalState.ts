@@ -1,0 +1,273 @@
+import { useEffect, useState } from 'react';
+import {
+  clearAllModelCooldowns,
+  clearVerifiedModelsCache,
+  getCachedAvailableModels,
+  testGeminiConnection,
+} from '../services/geminiApi';
+import { DEFAULT_REMEMBER_API_KEY } from '../services/storageKeys';
+import { AppSettings, GeminiModelInfo, MemoryItem } from '../types/chat';
+import { ConfirmDialogState } from '../components/settings/DataTab';
+import { SettingsTabType } from '../components/settings/SettingsSidebarNav';
+import { AddToastFn } from './useToasts';
+
+interface UseSettingsModalStateParams {
+  isOpen: boolean;
+  onClose: () => void;
+  settings: AppSettings;
+  onSave: (settings: AppSettings) => void;
+  availableModels?: GeminiModelInfo[];
+  onNotify?: AddToastFn;
+}
+
+/**
+ * Manages temporary form state, API key connection probing, memory item CRUD,
+ * confirmation dialogs, and Escape dismissal for SettingsModal.
+ */
+export function useSettingsModalState({
+  isOpen,
+  onClose,
+  settings,
+  onSave,
+  availableModels,
+  onNotify,
+}: UseSettingsModalStateParams) {
+  const [activeTab, setActiveTab] = useState<SettingsTabType>('general');
+  const [formData, setFormData] = useState<AppSettings>(settings);
+  const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
+  const [testMessage, setTestMessage] = useState<string>('');
+  const [probeReturnedUnverified, setProbeReturnedUnverified] = useState<boolean>(false);
+  const [modelList, setModelList] = useState<GeminiModelInfo[]>(
+    availableModels && availableModels.length > 0 ? availableModels : getCachedAvailableModels()
+  );
+
+  const [newMemoryText, setNewMemoryText] = useState('');
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [editingMemoryText, setEditingMemoryText] = useState('');
+  const [showKeyPassword, setShowKeyPassword] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+
+  useEffect(() => {
+    if (availableModels && availableModels.length > 0) {
+      setModelList(availableModels);
+    }
+  }, [availableModels]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setConfirmDialog(null);
+      setActiveTab('general');
+      return;
+    }
+
+    setConfirmDialog(null);
+    const currentList =
+      availableModels && availableModels.length > 0 ? availableModels : getCachedAvailableModels();
+    setModelList(currentList);
+
+    const targetModel =
+      settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
+        ? settings.selectedModel
+        : currentList[0]?.id || 'gemini-2.5-flash';
+
+    setFormData({
+      ...settings,
+      theme: settings.theme || 'light',
+      rememberApiKey: settings.rememberApiKey ?? DEFAULT_REMEMBER_API_KEY,
+      selectedModel: targetModel,
+      memoryItems: settings.memoryItems || [],
+    });
+    setTestStatus('idle');
+    setTestMessage('');
+    setProbeReturnedUnverified(false);
+    setEditingMemoryId(null);
+  }, [settings, isOpen, availableModels]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    if (isOpen) {
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }
+  }, [isOpen, onClose]);
+
+  const handleClearKey = () => {
+    clearVerifiedModelsCache();
+    clearAllModelCooldowns();
+    setModelList([]);
+    setProbeReturnedUnverified(false);
+    const clearedSettings: AppSettings = { ...formData, apiKey: '' };
+    setFormData(clearedSettings);
+    setTestStatus('idle');
+    setTestMessage('API key cleared.');
+    onSave(clearedSettings);
+  };
+
+  const handleTestApiKey = async () => {
+    const key = formData.apiKey.trim();
+    if (!key) {
+      setProbeReturnedUnverified(false);
+      setTestStatus('error');
+      setTestMessage('Please enter your Google Gemini API key first.');
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const offlineMsg = 'You appear to be offline. Reconnect to the internet and click Test key.';
+      setProbeReturnedUnverified(false);
+      setTestStatus('error');
+      setTestMessage(offlineMsg);
+      onNotify?.('warning', 'No internet connection', offlineMsg);
+      return;
+    }
+
+    const keyChanged = key !== settings.apiKey.trim();
+    if (keyChanged) {
+      clearAllModelCooldowns();
+    }
+
+    setProbeReturnedUnverified(false);
+    setTestStatus('testing');
+    setTestMessage('Connecting to Google AI Studio and checking available models...');
+
+    try {
+      const result = await testGeminiConnection(key);
+
+      if (result.models && result.models.length > 0) {
+        setModelList(result.models);
+      }
+
+      if (result.success) {
+        const updatedSelectedModel =
+          result.models && result.models.length > 0 ? result.models[0].id : formData.selectedModel;
+        setProbeReturnedUnverified(false);
+        setTestStatus('success');
+        setTestMessage(result.message);
+        setFormData((prev) => ({ ...prev, apiKey: key, selectedModel: updatedSelectedModel }));
+        onSave({ ...formData, apiKey: key, selectedModel: updatedSelectedModel });
+        if (!keyChanged) {
+          onNotify?.('success', 'Connection verified', result.message);
+        }
+      } else {
+        setProbeReturnedUnverified(Boolean(result.unverified));
+        setTestStatus('error');
+        setTestMessage(result.message);
+        onNotify?.('warning', 'Connection check failed', result.message);
+      }
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Connection failed. Check your API key.';
+      setProbeReturnedUnverified(false);
+      setTestStatus('error');
+      setTestMessage(errMsg);
+      onNotify?.('warning', 'Connection check failed', errMsg);
+    }
+  };
+
+  const handleAddMemory = () => {
+    const text = newMemoryText.trim();
+    if (!text) return;
+
+    const newItem: MemoryItem = {
+      id: `mem_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      text,
+      createdAt: Date.now(),
+    };
+
+    setFormData((prev) => ({
+      ...prev,
+      memoryItems: [newItem, ...(prev.memoryItems || [])],
+    }));
+    setNewMemoryText('');
+  };
+
+  const handleStartEditMemory = (item: MemoryItem) => {
+    setEditingMemoryId(item.id);
+    setEditingMemoryText(item.text);
+  };
+
+  const handleSaveEditMemory = () => {
+    if (!editingMemoryId) return;
+    const text = editingMemoryText.trim();
+    if (!text) return;
+
+    setFormData((prev) => ({
+      ...prev,
+      memoryItems: (prev.memoryItems || []).map((m) =>
+        m.id === editingMemoryId ? { ...m, text } : m
+      ),
+    }));
+    setEditingMemoryId(null);
+    setEditingMemoryText('');
+  };
+
+  const handleDeleteMemory = (id: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      memoryItems: (prev.memoryItems || []).filter((m) => m.id !== id),
+    }));
+  };
+
+  const handleClearAllMemories = () => {
+    setConfirmDialog({
+      title: 'Clear all saved memories?',
+      message: 'This permanently removes all saved memory items. This action cannot be undone.',
+      confirmLabel: 'Clear memories',
+      onConfirm: () => {
+        setFormData((prev) => ({
+          ...prev,
+          memoryItems: [],
+        }));
+        setConfirmDialog(null);
+      },
+    });
+  };
+
+  const handleSave = () => {
+    const trimmedNewKey = formData.apiKey.trim();
+    const keyChanged = trimmedNewKey !== settings.apiKey.trim();
+    if (keyChanged && testStatus !== 'success') {
+      clearVerifiedModelsCache();
+      if (trimmedNewKey && typeof navigator !== 'undefined' && !navigator.onLine) {
+        onNotify?.(
+          'warning',
+          'API key saved while offline',
+          'You appear to be offline. Syntax will verify models automatically once your internet reconnects.'
+        );
+      }
+    }
+    onSave(formData);
+    onClose();
+  };
+
+  return {
+    activeTab,
+    setActiveTab,
+    formData,
+    setFormData,
+    testStatus,
+    setTestStatus,
+    testMessage,
+    probeReturnedUnverified,
+    modelList,
+    newMemoryText,
+    setNewMemoryText,
+    editingMemoryId,
+    setEditingMemoryId,
+    editingMemoryText,
+    setEditingMemoryText,
+    showKeyPassword,
+    setShowKeyPassword,
+    confirmDialog,
+    setConfirmDialog,
+    handleClearKey,
+    handleTestApiKey,
+    handleAddMemory,
+    handleStartEditMemory,
+    handleSaveEditMemory,
+    handleDeleteMemory,
+    handleClearAllMemories,
+    handleSave,
+  };
+}

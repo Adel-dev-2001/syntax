@@ -1,0 +1,40 @@
+{
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "lang": "en",
+  "short_name": "Syntax",
+  "name": "Syntax – AI Chat & Developer Workspace for Gemini",
+  "description": "Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser.",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ],
+  "background_color": "#0c0d12",
+  "theme_color": "#0c0d12",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": ["utilities", "productivity", "developer tools"]
+}

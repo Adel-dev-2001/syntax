@@ -1,0 +1,100 @@
+import { GeminiErrorKind } from '../../types/chat';
+import { GoogleErrorPayload } from './types';
+
+export class GeminiError extends Error {
+  readonly kind: GeminiErrorKind;
+  readonly statusCode?: number;
+
+  constructor(kind: GeminiErrorKind, message: string, statusCode?: number) {
+    super(message);
+    this.name = 'GeminiError';
+    this.kind = kind;
+    this.statusCode = statusCode;
+  }
+}
+
+export function isQuotaErrorMessage(message: string): boolean {
+  return /quota|rate[_\s-]*limit|resource[_\s-]*exhausted|too many requests|429/i.test(message);
+}
+
+/**
+ * Detects Google 429 responses indicating `limit: 0` — meaning the model has no quota
+ * allocated on the active API key's billing tier (e.g., paid-only model on a free-tier key).
+ */
+export function isZeroQuotaMessage(payload?: GoogleErrorPayload): boolean {
+  if (!payload) return false;
+  const serialized = `${payload.message || ''} ${
+    payload.details ? JSON.stringify(payload.details) : ''
+  }`;
+  return /\blimit\s*:\s*0\b|"quotaValue"\s*:\s*"?0"?|not available on the free tier|requires billing/i.test(
+    serialized
+  );
+}
+
+/**
+ * Detects Google 429 responses indicating per-day (RPD) quota exhaustion so the
+ * exhausted model rests until midnight Pacific Time (PT) instead of bouncing every minute.
+ */
+export function isDailyQuotaErrorMessage(payload?: GoogleErrorPayload): boolean {
+  if (!payload) return false;
+  const serialized = `${payload.message || ''} ${
+    payload.details ? JSON.stringify(payload.details) : ''
+  }`;
+  return /RequestsPerDay|PerDay|daily[_\s-]*quota|requests[_\s-]*per[_\s-]*day/i.test(serialized);
+}
+
+export function isModelUnavailableMessage(status: number, message: string): boolean {
+  if (status === 404) return true;
+  if (status === 400 && /not found|not supported|deprecated|invalid argument/i.test(message)) {
+    return true;
+  }
+  return /no longer available|does not exist|not supported for generateContent/i.test(message);
+}
+
+export function classifyHttpError(status: number, payload?: GoogleErrorPayload): GeminiError {
+  const detail = payload?.message || '';
+
+  if (/location is not supported|user location|region/i.test(detail)) {
+    return new GeminiError(
+      'region',
+      'Google Gemini API is not available in your current region or IP location.',
+      status
+    );
+  }
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    /api key not valid|api_key_invalid|permission denied/i.test(detail)
+  ) {
+    return new GeminiError(
+      'invalid_key',
+      'Your Google Gemini API key was rejected. Open Settings to verify or replace it.',
+      status
+    );
+  }
+
+  if (status === 429 || isQuotaErrorMessage(detail)) {
+    return new GeminiError(
+      'quota',
+      'Rate limit reached across free-tier models. Wait a minute or retry after midnight Pacific Time (PT).',
+      status
+    );
+  }
+
+  if (status >= 500 || status === 408) {
+    return new GeminiError(
+      'server',
+      'Google Gemini servers returned a temporary error. Wait a moment and click Retry.',
+      status
+    );
+  }
+
+  return new GeminiError(
+    'server',
+    detail
+      ? `Request failed: ${detail.slice(0, 180)}`
+      : 'The request could not be completed. Click Retry to try again.',
+    status
+  );
+}

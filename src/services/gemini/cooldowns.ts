@@ -1,0 +1,73 @@
+import { COOLDOWN_DURATIONS_MS } from './config';
+import { getPacificDateKey } from './time';
+import { safeStorage } from '../safeStorage';
+import { STORAGE_KEYS } from '../storageKeys';
+
+interface CooldownEntry {
+  until: number;
+  hits: number;
+  ptDay: string;
+}
+
+type CooldownMap = Record<string, CooldownEntry>;
+
+function readCooldownMap(): CooldownMap {
+  const raw = safeStorage.get(STORAGE_KEYS.MODEL_COOLDOWNS, 'local');
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as CooldownMap;
+  } catch {
+    // Discard malformed JSON instead of breaking chat failover.
+    return {};
+  }
+}
+
+function writeCooldownMap(map: CooldownMap): void {
+  safeStorage.set(STORAGE_KEYS.MODEL_COOLDOWNS, JSON.stringify(map), 'local');
+}
+
+export function recordModelCooldown(
+  modelId: string,
+  now: number = Date.now(),
+  options?: { isDaily?: boolean }
+): number {
+  const map = readCooldownMap();
+  const ptDay = getPacificDateKey(now);
+  const existing = map[modelId];
+
+  // Escalate within the same PT quota day unless previous cooldown expired long ago (>30m).
+  const shouldEscalate = existing && existing.ptDay === ptDay && now - existing.until < 30 * 60_000;
+
+  const hits = shouldEscalate ? existing.hits + 1 : 1;
+  const durationIndex = Math.min(hits - 1, COOLDOWN_DURATIONS_MS.length - 1);
+  // Daily RPD exhaustion sleeps until ptDay rolls over at midnight PT (up to 24h guard).
+  const durationMs = options?.isDaily ? 24 * 60 * 60_000 : COOLDOWN_DURATIONS_MS[durationIndex];
+  const until = now + durationMs;
+
+  map[modelId] = { until, hits, ptDay };
+  writeCooldownMap(map);
+  return until;
+}
+
+export function isModelInCooldown(modelId: string, now: number = Date.now()): boolean {
+  const map = readCooldownMap();
+  const entry = map[modelId];
+  if (!entry) return false;
+  if (entry.ptDay !== getPacificDateKey(now)) return false;
+  return now < entry.until;
+}
+
+export function hasQuotaHitToday(modelId: string, now: number = Date.now()): boolean {
+  const map = readCooldownMap();
+  const entry = map[modelId];
+  if (!entry) return false;
+  return entry.ptDay === getPacificDateKey(now) && entry.hits > 0;
+}
+
+export function clearAllModelCooldowns(): void {
+  safeStorage.remove(STORAGE_KEYS.MODEL_COOLDOWNS, 'local');
+}

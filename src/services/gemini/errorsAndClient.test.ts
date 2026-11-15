@@ -1,0 +1,319 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { sendGeminiChat } from './chat';
+import { GeminiError } from './errors';
+import { verifyCandidatesLazy } from './probe';
+import { orderFailoverModels } from './modelCatalog';
+import { SEED_MODELS } from './config';
+import { recordModelCooldown } from './cooldowns';
+import { fetchLiveAvailableModels } from './discovery';
+import { STORAGE_KEYS } from '../storageKeys';
+
+describe('Gemini client header auth, real errors, failover, and lazy verification', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses x-goog-api-key header cleanly without query ?key= and throws GeminiError on HTTP 500 across all models', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: 'Internal backend error' } }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      sendGeminiChat({
+        apiKey: 'AIzaSecretTestKey123456',
+        model: 'gemini-2.5-flash',
+        messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
+        stream: false,
+      })
+    ).rejects.toMatchObject({
+      name: 'GeminiError',
+      kind: 'server',
+    });
+
+    expect(fetchMock).toHaveBeenCalled();
+    for (const call of fetchMock.mock.calls) {
+      const [url, init] = call as [string, RequestInit];
+      expect(url).not.toContain('key=');
+      expect(url).not.toContain('AIzaSecretTestKey123456');
+      const headers = new Headers(init.headers);
+      expect(headers.get('x-goog-api-key')).toBe('AIzaSecretTestKey123456');
+    }
+  });
+
+  it('returns Local onboarding only when no API key is configured', async () => {
+    const res = await sendGeminiChat({
+      apiKey: '',
+      model: 'gemini-2.5-flash',
+      messages: [{ id: 'u1', role: 'user', content: 'Hello', timestamp: 1000 }],
+    });
+
+    expect(res.modelUsed).toBe('Local onboarding');
+    expect(res.usedLocalOnboarding).toBe(true);
+    expect(res.text).toContain('Configure your API key');
+    expect(res.text).toContain('no AI model was called');
+    expect(res.text).not.toContain('actively working on it');
+  });
+
+  it('marks 5xx and network probe failures as unverified and falls back to unverified seed list when 0 probes verify', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: 'Service unavailable' } }), {
+        status: 503,
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const verification = await verifyCandidatesLazy(
+      [
+        {
+          id: 'gemini-3-flash',
+          name: 'Gemini 3 Flash',
+          description: 'Gemini 3 Flash',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General chat',
+        },
+      ],
+      'AIzaProbeKey'
+    );
+
+    expect(verification.verified).toBe(false);
+    expect(verification.models).toHaveLength(SEED_MODELS.length);
+    expect(verification.models.every((m) => m.unverified === true)).toBe(true);
+  });
+
+  it('keeps -latest aliases at the very end of the failover chain', () => {
+    const ordered = orderFailoverModels(
+      [
+        {
+          id: 'gemini-flash-latest',
+          name: 'Gemini Flash Latest',
+          description: 'Alias',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fallback',
+        },
+        {
+          id: 'gemini-3-flash',
+          name: 'Gemini 3 Flash',
+          description: 'Latest',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-2.5-flash',
+          name: 'Gemini 2.5 Flash',
+          description: 'Stable',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ],
+      'gemini-3-flash'
+    );
+
+    expect(ordered).toEqual(['gemini-3-flash', 'gemini-2.5-flash', 'gemini-flash-latest']);
+    expect(() => new GeminiError('network', 'Offline')).not.toThrow();
+  });
+
+  it('drops zero-quota (limit: 0) models on free keys and promotes 200 OK models strictly ahead of 429 models', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('gemini-4-argon')) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                'Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0',
+            },
+          }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('gemini-4-carbon')) {
+        return new Response(
+          JSON.stringify({ error: { message: 'Resource has been exhausted (429).' } }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const verification = await verifyCandidatesLazy(
+      [
+        {
+          id: 'gemini-4-argon',
+          name: 'Gemini 4 Argon',
+          description: 'Gemini 4 Argon',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-4-carbon',
+          name: 'Gemini 4 Carbon',
+          description: 'Gemini 4 Carbon',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Gemini 4 Hydrogen',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ],
+      'AIzaFreeTierKey'
+    );
+
+    expect(verification.verified).toBe(true);
+    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-carbon']);
+    expect(verification.models[0].badge).toBe('Newest');
+  });
+
+  it('sets switchedFrom and switchedReason when bypassing a primary model already in cooldown', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-4-argon',
+          name: 'Gemini 4 Argon',
+          description: 'Primary',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Backup',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ])
+    );
+    recordModelCooldown('gemini-4-argon');
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: 'Answer from backup' }] }, finishReason: 'STOP' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendGeminiChat({
+      apiKey: 'AIzaTestFailoverNotifyKey',
+      model: 'gemini-4-argon',
+      messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
+      stream: false,
+    });
+
+    expect(res.modelUsed).toBe('gemini-4-hydrogen');
+    expect(res.switchedFrom).toBe('gemini-4-argon');
+    expect(res.switchedReason).toBe('quota');
+  });
+
+  it('paginates remote models endpoint via nextPageToken and merges results', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('models?pageSize=100') && !url.includes('pageToken=')) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              {
+                name: 'models/gemini-2.5-flash-lite',
+                displayName: 'Gemini 2.5 Flash-Lite',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+            nextPageToken: 'page_two_token',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('pageToken=page_two_token')) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              {
+                name: 'models/gemini-2.5-flash',
+                displayName: 'Gemini 2.5 Flash',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const live = await fetchLiveAvailableModels('AIzaPaginationKey', true);
+    expect(live.unverified).toBe(false);
+    expect(live.models.map((m) => m.id)).toEqual(['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('pageToken=page_two_token'))).toBe(
+      true
+    );
+  });
+
+  it('omits interruptedReason from subsequent Gemini request contents', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: 'Continued cleanly' }] }, finishReason: 'STOP' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await sendGeminiChat({
+      apiKey: 'AIzaInterruptedTestKey',
+      model: 'gemini-2.5-flash',
+      messages: [
+        { id: 'u1', role: 'user', content: 'Write code', timestamp: 1000 },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'Partial answer',
+          interruptedReason: 'Connection dropped mid-stream',
+          timestamp: 1001,
+        },
+        { id: 'u2', role: 'user', content: 'Continue', timestamp: 1002 },
+      ],
+      stream: false,
+    });
+
+    const [, reqInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const bodyText = String(reqInit.body || '');
+    expect(bodyText).toContain('Partial answer');
+    expect(bodyText).not.toContain('Connection dropped mid-stream');
+    expect(bodyText).not.toContain('Stream interrupted');
+  });
+});

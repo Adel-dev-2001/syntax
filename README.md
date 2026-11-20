@@ -20,7 +20,7 @@ Syntax is a free, client-side AI chat and developer workspace powered by Google 
 
 - **Google Gemini streaming & failover:** Server-Sent Events (SSE) token streaming with idle abort timeouts and automatic fallback when a model returns `HTTP 429` or `404`.
 - **Sandboxed code previews:** Interactive previews for HTML, SVG, Canvas, and CSS snippets, plus a standalone JavaScript runner inside an isolated Web Worker with a 5,000 ms timeout.
-- **Session management & exports:** Multi-session sidebar with search (`Ctrl+K` / `Cmd+K`), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB), Markdown/JSON downloads, and print-ready vector PDF export.
+- **Session management & exports:** Multi-session sidebar with search (`Ctrl+K` / `Cmd+K`), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB), and print-ready vector PDF export. If the print frame cannot be created, the app downloads the conversation as Markdown instead.
 - **Custom instructions & memory:** Configurable system guidelines in **Settings -> Instructions**, user background context, and cross-session memory notes.
 - **Self-hosted typography & themes:** Bundled `@fontsource` Inter Variable, Fira Code, and Outfit fonts with zero-flicker light/dark theme initialization.
 
@@ -28,7 +28,7 @@ Syntax is a free, client-side AI chat and developer workspace powered by Google 
 
 ### Prerequisites
 
-- **Node.js** `22.13+` (`24 LTS` recommended; supports `^20.19.0 || >=22.13.0`)
+- **Node.js** `^22.22.2 || ^24.15.0 || >=26.0.0` (`24 LTS` recommended)
 - **npm** `9+`
 
 ```bash
@@ -55,7 +55,7 @@ npm run build
 ## Privacy
 
 - All data is stored under `syntax_*` keys in your browser (`sessionStorage` by default for the API key; `localStorage` for sessions, preferences, and memory).
-- JSON and Markdown session exports omit your API key, settings, and error-only bubbles.
+- Conversation exports (PDF, and the Markdown fallback) never include your API key or settings and omit error-only bubbles.
 - External HTTP(S) image URLs in markdown responses are blocked behind an explicit **Load external image** click-to-load prompt, and print/PDF exports strip external font imports and remote image URLs.
 - **Reset data** in **Settings -> Data controls** deletes only `syntax_*` keys across `localStorage` and `sessionStorage`, leaving data from other apps on the same origin intact.
 

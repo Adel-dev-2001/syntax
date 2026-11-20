@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { sendGeminiChat } from './chat';
-import { GeminiError } from './errors';
+import { GeminiError, classifyHttpError } from './errors';
 import { verifyCandidatesLazy } from './probe';
 import { orderFailoverModels } from './modelCatalog';
 import { SEED_MODELS } from './config';
@@ -315,5 +315,27 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(bodyText).toContain('Partial answer');
     expect(bodyText).not.toContain('Connection dropped mid-stream');
     expect(bodyText).not.toContain('Stream interrupted');
+  });
+
+  it('narrows region classification to explicit Google location-unsupported messages', () => {
+    const quotaWithRegionWord = classifyHttpError(429, {
+      message: 'Quota exceeded in region us-central1',
+    });
+    expect(quotaWithRegionWord.kind).toBe('quota');
+
+    const serverWithRegionWord = classifyHttpError(503, {
+      message: 'Backend overloaded in region europe-west1',
+    });
+    expect(serverWithRegionWord.kind).toBe('server');
+
+    const realRegionError = classifyHttpError(400, {
+      message: 'User location is not supported for the API use.',
+    });
+    expect(realRegionError.kind).toBe('region');
+
+    const invalidKeyError = classifyHttpError(403, {
+      message: 'API key not valid. Please pass a valid API key.',
+    });
+    expect(invalidKeyError.kind).toBe('invalid_key');
   });
 });

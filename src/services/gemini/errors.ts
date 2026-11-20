@@ -54,7 +54,7 @@ export function isModelUnavailableMessage(status: number, message: string): bool
 export function classifyHttpError(status: number, payload?: GoogleErrorPayload): GeminiError {
   const detail = payload?.message || '';
 
-  if (/location is not supported|user location|region/i.test(detail)) {
+  if (/user location is not supported|location is not supported for the api use/i.test(detail)) {
     return new GeminiError(
       'region',
       'Google Gemini API is not available in your current region or IP location.',

@@ -4,12 +4,19 @@ import { GoogleErrorPayload } from './types';
 export class GeminiError extends Error {
   readonly kind: GeminiErrorKind;
   readonly statusCode?: number;
+  readonly payload?: GoogleErrorPayload;
 
-  constructor(kind: GeminiErrorKind, message: string, statusCode?: number) {
+  constructor(
+    kind: GeminiErrorKind,
+    message: string,
+    statusCode?: number,
+    payload?: GoogleErrorPayload
+  ) {
     super(message);
     this.name = 'GeminiError';
     this.kind = kind;
     this.statusCode = statusCode;
+    this.payload = payload;
   }
 }
 
@@ -84,7 +91,8 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
     return new GeminiError(
       'region',
       'Google Gemini API is not available in your current region or IP location.',
-      status
+      status,
+      payload
     );
   }
 
@@ -96,7 +104,8 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
     return new GeminiError(
       'invalid_key',
       'Your Google Gemini API key was rejected. Open Settings to verify or replace it.',
-      status
+      status,
+      payload
     );
   }
 
@@ -104,7 +113,8 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
     return new GeminiError(
       'quota',
       'Rate limit reached across available models. Wait a minute or retry after midnight Pacific Time (PT).',
-      status
+      status,
+      payload
     );
   }
 
@@ -112,7 +122,8 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
     return new GeminiError(
       'server',
       'Google Gemini servers returned a temporary error. Wait a moment and click Retry.',
-      status
+      status,
+      payload
     );
   }
 
@@ -121,6 +132,7 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
     detail
       ? `Request failed: ${detail.slice(0, 180)}`
       : 'The request could not be completed. Click Retry to try again.',
-    status
+    status,
+    payload
   );
 }

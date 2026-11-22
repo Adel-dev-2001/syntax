@@ -17,6 +17,7 @@ export {
   hasQuotaHitToday,
   hasDailyQuotaHitToday,
   clearModelCooldown,
+  clearTemporaryModelCooldowns,
   clearAllModelCooldowns,
 } from './gemini/cooldowns';
 export {

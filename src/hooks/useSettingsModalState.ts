@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   clearAllModelCooldowns,
+  clearTemporaryModelCooldowns,
   clearVerifiedModelsCache,
   getCachedAvailableModels,
   getPreferredActiveModel,
@@ -145,6 +146,10 @@ export function useSettingsModalState({
     if (keyChanged) {
       clearVerifiedModelsCache();
       clearAllModelCooldowns();
+    } else {
+      // Clear stale temporary timeout/RPM cooldowns so manual Test key genuinely re-checks
+      // the highest non-daily-limited model without wiping 24h daily RPD markers.
+      clearTemporaryModelCooldowns();
     }
 
     setProbeReturnedUnverified(false);

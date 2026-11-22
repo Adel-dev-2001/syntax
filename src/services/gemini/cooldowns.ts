@@ -89,6 +89,21 @@ export function clearModelCooldown(modelId: string): void {
   }
 }
 
+export function clearTemporaryModelCooldowns(now: number = Date.now()): void {
+  const map = readCooldownMap();
+  const ptDay = getPacificDateKey(now);
+  let changed = false;
+  for (const [id, entry] of Object.entries(map)) {
+    if (!entry.isDaily || entry.ptDay !== ptDay) {
+      delete map[id];
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeCooldownMap(map);
+  }
+}
+
 export function clearAllModelCooldowns(): void {
   safeStorage.remove(STORAGE_KEYS.MODEL_COOLDOWNS, 'local');
 }

@@ -162,6 +162,7 @@ export async function verifyCandidatesLazy(
   const rankedOutcomes: CandidateProbeOutcome[] = [];
   const okIds = new Set<string>();
   let confirmedCount = 0;
+  let probedCount = 0;
 
   for (let i = 0; i < probePool.length; i += PROBE_CONCURRENCY) {
     if (okIds.size >= VERIFICATION_LIVE_TARGET) {
@@ -173,6 +174,7 @@ export async function verifyCandidatesLazy(
     }
 
     const batch = probePool.slice(i, i + PROBE_CONCURRENCY);
+    probedCount = i + batch.length;
     const outcomes = await Promise.all(
       batch.map((candidate) => probeSingleCandidate(candidate, apiKey))
     );
@@ -196,9 +198,8 @@ export async function verifyCandidatesLazy(
     };
   }
 
-  // Keep ok, rate_limited, and temporarily 503-overloaded models in canonical rank order.
-  // Models returning 503/timeout passed quota checks (unlike 429 limit: 0) and receive a short
-  // cooldown so chat uses a live 200 OK model right now and recovers once high demand clears.
+  // Keep probed usable models in canonical rank order, followed by remaining live-catalog
+  // standby models so we stop at the first live 200 OK model without burning quota across the list.
   const usableModels: GeminiModelInfo[] = [];
   const unknownModels: GeminiModelInfo[] = [];
 
@@ -213,7 +214,13 @@ export async function verifyCandidatesLazy(
     }
   }
 
-  const combined = [...usableModels, ...unknownModels].slice(0, VERIFICATION_TARGET_COUNT);
+  const standbyModels: GeminiModelInfo[] =
+    okIds.size > 0 ? candidates.slice(probedCount).map((m) => ({ ...m, unverified: false })) : [];
+
+  const combined = [...usableModels, ...standbyModels, ...unknownModels].slice(
+    0,
+    VERIFICATION_TARGET_COUNT
+  );
   return {
     verified: true,
     models: applyVerifiedFirstBadge(combined, okIds),

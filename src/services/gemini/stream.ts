@@ -1,5 +1,5 @@
 import { STREAM_FIRST_TOKEN_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from './config';
-import { GeminiError } from './errors';
+import { classifyHttpError, extractGoogleErrorPayload, GeminiError } from './errors';
 import { GeminiCandidate, GenerateContentChunk, UsageMetadata } from './types';
 
 export function extractPartsText(candidate?: GeminiCandidate): string {
@@ -92,6 +92,13 @@ export async function readGeminiSseStream(
     } catch {
       // Wait for continuation lines if a JSON payload spans multiple data lines.
       return;
+    }
+
+    // Handle late quota/server errors embedded inside an already-opened 200 OK SSE stream.
+    if (parsed && typeof parsed === 'object' && 'error' in parsed && parsed.error) {
+      const errorPayload = extractGoogleErrorPayload(parsed);
+      const status = typeof errorPayload?.code === 'number' ? errorPayload.code : 500;
+      throw classifyHttpError(status, errorPayload);
     }
 
     if (parsed.usageMetadata) {

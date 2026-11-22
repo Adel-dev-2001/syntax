@@ -13,9 +13,9 @@ export const STREAM_IDLE_TIMEOUT_MS = 45_000;
 export const MAX_MODEL_LIST_PAGES = 5;
 
 export const VERIFICATION_TARGET_COUNT = 8;
-export const VERIFICATION_LIVE_TARGET = 3;
+export const VERIFICATION_LIVE_TARGET = 1;
 export const VERIFICATION_MAX_PROBES = 24;
-export const PROBE_CONCURRENCY = 2;
+export const PROBE_CONCURRENCY = 1;
 export const VERIFIED_CACHE_TTL_MS = 4 * 60 * 60_000;
 export const SYNC_FRESH_SHORT_CIRCUIT_MS = 60_000;
 

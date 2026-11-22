@@ -7,7 +7,7 @@ import {
   SYNC_FRESH_SHORT_CIRCUIT_MS,
   VERIFIED_CACHE_TTL_MS,
 } from './config';
-import { hasDailyQuotaHitToday, isModelInCooldown } from './cooldowns';
+import { clearModelCooldown, hasDailyQuotaHitToday, isModelInCooldown } from './cooldowns';
 import { classifyHttpError, extractGoogleErrorPayload, GeminiError } from './errors';
 import { computeKeyFingerprint } from './keyFingerprint';
 import { isEligibleModel, isLatestAliasId, rankModels } from './modelCatalog';
@@ -36,6 +36,22 @@ interface StoredVerifiedMeta {
 export function clearVerifiedModelsCache(): void {
   safeStorage.remove(STORAGE_KEYS.LIVE_MODELS, 'local');
   safeStorage.remove(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
+}
+
+/**
+ * Removes a standby model proven unavailable for this key (e.g., paid-only `limit: 0` or `404`)
+ * from the cached failover list so subsequent turns never stall retrying it.
+ */
+export function pruneUnavailableCachedModel(modelId: string): GeminiModelInfo[] {
+  const cleanId = modelId.replace(/^models\//, '').trim();
+  clearModelCooldown(cleanId);
+  const current = getCachedAvailableModels();
+  const filtered = current.filter((m) => m.id !== cleanId);
+  if (filtered.length > 0 && filtered.length < current.length) {
+    safeStorage.set(STORAGE_KEYS.LIVE_MODELS, JSON.stringify(filtered), 'local');
+    return filtered;
+  }
+  return current;
 }
 
 function readStoredVerifiedCache(): { meta: StoredVerifiedMeta; models: GeminiModelInfo[] } | null {
@@ -166,7 +182,7 @@ async function runFetchLiveAvailableModels(
   }
 
   const signature = fingerprint
-    ? `v4:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v5:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
 
   if (
@@ -294,14 +310,13 @@ export async function testGeminiConnection(apiKey: string): Promise<GeminiConnec
       };
     }
 
-    const verifiedCount = result.models.filter((m) => !m.unverified).length;
     const preferredId = getPreferredActiveModel(result.models);
     const activeModel = result.models.find((m) => m.id === preferredId) || result.models[0];
     return {
       success: true,
       unverified: false,
       models: result.models,
-      message: `Verified ${verifiedCount} model${verifiedCount === 1 ? '' : 's'}. Active engine: ${activeModel.name}`,
+      message: `Connected · Active engine: ${activeModel.name} (${result.models.length}-model failover chain)`,
     };
   } catch (err: unknown) {
     if (err instanceof GeminiError) {

@@ -54,7 +54,7 @@ test.describe('Theme, onboarding, key auth, streaming, error retry, and failover
     await page.getByPlaceholder('AIzaSy...').fill(MOCK_API_KEY);
     await page.getByRole('button', { name: /Test key/i }).click();
 
-    await expect(page.getByText('Verified')).toBeVisible();
+    await expect(page.getByText('Verified', { exact: true })).toBeVisible();
     expect(captured.length).toBeGreaterThan(0);
 
     for (const req of captured) {

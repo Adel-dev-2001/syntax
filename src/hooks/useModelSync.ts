@@ -133,11 +133,10 @@ export function useModelSync({
             'Could not verify a working model right now. Showing unverified fallback options.'
           );
         } else if (activeModel) {
-          const verifiedCount = sync.updatedModels.filter((m) => !m.unverified).length;
           addToastRef.current(
             'success',
             'Connected to Google Gemini',
-            `Verified ${verifiedCount} model${verifiedCount === 1 ? '' : 's'}. Active model: ${activeModel.name}.`
+            `Active model: ${activeModel.name} (${sync.updatedModels.length}-model failover chain).`
           );
         }
         return;

@@ -4,8 +4,18 @@ import { GeminiError, classifyHttpError } from './errors';
 import { verifyCandidatesLazy } from './probe';
 import { orderFailoverModels } from './modelCatalog';
 import { SEED_MODELS } from './config';
-import { clearAllModelCooldowns, recordModelCooldown } from './cooldowns';
-import { fetchLiveAvailableModels, getPreferredActiveModel } from './discovery';
+import {
+  clearAllModelCooldowns,
+  clearTemporaryModelCooldowns,
+  hasDailyQuotaHitToday,
+  isModelInCooldown,
+  recordModelCooldown,
+} from './cooldowns';
+import {
+  fetchLiveAvailableModels,
+  getCachedAvailableModels,
+  getPreferredActiveModel,
+} from './discovery';
 import { readGeminiSseStream } from './stream';
 import { STORAGE_KEYS } from '../storageKeys';
 
@@ -771,20 +781,119 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    // Initial full verification probes both models once.
+    // Initial verification stops immediately after the first live 200 OK model (1 probe total)
+    // and keeps gemini-3.6-flash as a standby failover candidate without burning its quota.
     const initial = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
     expect(initial.unverified).toBe(false);
-    expect(probeCalls).toBe(2);
+    expect(initial.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.6-flash']);
+    expect(probeCalls).toBe(1);
     expect(seenThinkingLevels['gemini-4-hydrogen']).toBe('low');
-    expect(seenThinkingLevels['gemini-3.6-flash']).toBe('minimal');
+    expect(seenThinkingLevels['gemini-3.6-flash']).toBeUndefined();
 
-    // Simulate top model hitting daily RPD limit; manual Test key should send only 1 ping to #2.
+    // Simulate top model hitting daily RPD limit; manual Test key pings ONLY #2 using minimal thinking.
     recordModelCooldown('gemini-4-hydrogen', Date.now(), { isDaily: true });
     probeCalls = 0;
 
     const retest = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
     expect(retest.unverified).toBe(false);
     expect(probeCalls).toBe(1);
+    expect(seenThinkingLevels['gemini-3.6-flash']).toBe('minimal');
     expect(getPreferredActiveModel(retest.models)).toBe('gemini-3.6-flash');
+  });
+
+  it('prunes standby limit:0 models on chat failover, handles late SSE 429 errors, and preserves daily limits when clearing temporary cooldowns', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-3.1-pro-preview',
+          name: 'Gemini 3.1 Pro Preview',
+          description: 'Paid standby',
+          badge: 'Pro',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Complex',
+        },
+        {
+          id: 'gemini-3.8-flash',
+          name: 'Gemini 3.8 Flash',
+          description: 'Late SSE 429',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Healthy backup',
+          badge: 'Lite',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+        },
+      ])
+    );
+
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('gemini-3.1-pro-preview')) {
+        return new Response(
+          JSON.stringify({ error: { code: 429, message: 'Quota exceeded, limit: 0' } }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('gemini-3.8-flash')) {
+        // Late 429 error embedded inside an already-opened 200 OK SSE stream
+        const errStream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"error":{"code":429,"message":"RequestsPerDay quota exceeded"}}\n\n'
+              )
+            );
+            controller.close();
+          },
+        });
+        return new Response(errStream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+      const okStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              'data: {"candidates":[{"content":{"parts":[{"text":"Clean failover answer"}]},"finishReason":"STOP"}]}\n\n'
+            )
+          );
+          controller.close();
+        },
+      });
+      return new Response(okStream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendGeminiChat({
+      apiKey: 'AIzaPruneAndSseErrorKey',
+      model: 'gemini-3.1-pro-preview',
+      messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
+      stream: true,
+    });
+
+    expect(res.modelUsed).toBe('gemini-3.5-flash-lite');
+    expect(res.text).toBe('Clean failover answer');
+    // Paid-only limit:0 standby model is pruned permanently from cached list
+    expect(getCachedAvailableModels().map((m) => m.id)).toEqual([
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+    ]);
+    // Late SSE RequestsPerDay error recorded daily limit; clearing temporary cooldowns preserves it
+    expect(hasDailyQuotaHitToday('gemini-3.8-flash')).toBe(true);
+    recordModelCooldown('gemini-3.5-flash-lite');
+    expect(isModelInCooldown('gemini-3.5-flash-lite')).toBe(true);
+    clearTemporaryModelCooldowns();
+    expect(isModelInCooldown('gemini-3.5-flash-lite')).toBe(false);
+    expect(hasDailyQuotaHitToday('gemini-3.8-flash')).toBe(true);
   });
 });

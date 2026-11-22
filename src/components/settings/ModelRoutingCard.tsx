@@ -200,8 +200,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
           {!isSyncingInitialModels && showModelStatus && modelList.length > 1 && (
             <div className="space-y-1.5 pt-0.5">
               <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 dark:text-zinc-500">
-                Failover chain ({modelList.filter((m) => !m.unverified).length} verified /{' '}
-                {modelList.length} total)
+                Failover chain ({modelList.length} models · auto-recovery)
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {modelList.map((m, idx) => {

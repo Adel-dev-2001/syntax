@@ -2,7 +2,7 @@ import { ChatMessage } from '../../types/chat';
 import { geminiFetch } from './client';
 import { CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
 import { clearModelCooldown, isModelInCooldown, recordModelCooldown } from './cooldowns';
-import { getCachedAvailableModels } from './discovery';
+import { getCachedAvailableModels, pruneUnavailableCachedModel } from './discovery';
 import {
   classifyHttpError,
   extractGoogleErrorPayload,
@@ -10,6 +10,7 @@ import {
   isDailyQuotaErrorMessage,
   isModelUnavailableMessage,
   isQuotaErrorMessage,
+  isZeroQuotaMessage,
 } from './errors';
 import { orderFailoverModels, parseModelVersion } from './modelCatalog';
 import { buildCreatorDirective, buildLocalFallbackResponse } from './prompts';
@@ -96,6 +97,14 @@ function buildChatRequestBody(
       parts: [{ text: fullSystemText }],
     },
   };
+}
+
+function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): void {
+  if (isZeroQuotaMessage(payload)) {
+    pruneUnavailableCachedModel(modelId);
+  } else {
+    recordModelCooldown(modelId, Date.now(), { isDaily: isDailyQuotaErrorMessage(payload) });
+  }
 }
 
 export async function sendGeminiChat({
@@ -224,9 +233,7 @@ export async function sendGeminiChat({
 
       const detail = payload?.message || '';
       if (response.status === 429 || isQuotaErrorMessage(detail)) {
-        recordModelCooldown(activeModel, Date.now(), {
-          isDaily: isDailyQuotaErrorMessage(payload),
-        });
+        applyQuotaAction(activeModel, payload);
         lastSwitchReason = 'quota';
         lastError = classified;
         continue;
@@ -240,6 +247,7 @@ export async function sendGeminiChat({
       }
 
       if (isModelUnavailableMessage(response.status, detail)) {
+        pruneUnavailableCachedModel(activeModel);
         lastSwitchReason = 'deprecated';
         lastError = classified;
         continue;
@@ -269,9 +277,14 @@ export async function sendGeminiChat({
             ? err
             : new GeminiError('network', 'Response stream was interrupted before completion.');
         }
-        // Stalled before emitting any visible text (e.g., overloaded thinking model):
-        // put it on a short cooldown and automatically fail over to the next ready model.
-        recordModelCooldown(activeModel);
+        if (err instanceof GeminiError && (err.kind === 'invalid_key' || err.kind === 'region')) {
+          throw err;
+        }
+        if (err instanceof GeminiError && err.kind === 'quota') {
+          applyQuotaAction(activeModel, err.payload);
+        } else {
+          recordModelCooldown(activeModel);
+        }
         lastSwitchReason = 'quota';
         lastError =
           err instanceof GeminiError

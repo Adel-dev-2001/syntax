@@ -14,20 +14,24 @@ export { GeminiError } from './gemini/errors';
 export { getPacificDateKey } from './gemini/time';
 export {
   isModelInCooldown,
+  getModelCooldownInfo,
   hasQuotaHitToday,
   hasDailyQuotaHitToday,
   clearAllModelCooldowns,
 } from './gemini/cooldowns';
 export {
   parseModelVersion,
+  detectModelTier,
   isEligibleModel,
   isForbiddenOrObsoleteModel,
   rankModels,
   parseAndRankFreeModels,
 } from './gemini/modelCatalog';
+export { resolveModelProfile } from './gemini/modelProfiles';
 export {
   DISCOVERED_MODELS_KEY,
   clearVerifiedModelsCache,
+  resetAllKeyScopedCaches,
   getCachedAvailableModels,
   getPreferredActiveModel,
   fetchLiveAvailableModels,

@@ -227,6 +227,16 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
         syncError={syncError}
         testStatus={testStatus}
         modelList={modelList}
+        onSelectModel={(modelId) =>
+          setFormData((prev) => ({ ...prev, selectedModel: modelId, manualModelPin: true }))
+        }
+        onEnableAuto={() =>
+          setFormData((prev) => ({
+            ...prev,
+            manualModelPin: false,
+            selectedModel: modelList[0]?.id || prev.selectedModel,
+          }))
+        }
       />
     </div>
   );

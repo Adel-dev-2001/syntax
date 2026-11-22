@@ -11,6 +11,12 @@ export function extractPartsText(candidate?: GeminiCandidate): string {
     .join('');
 }
 
+function hasThoughtParts(candidate?: GeminiCandidate): boolean {
+  const parts = candidate?.content?.parts;
+  if (!Array.isArray(parts)) return false;
+  return parts.some((p) => Boolean(p.thought));
+}
+
 export function computeTokenCount(usage: UsageMetadata | undefined, fallbackChars: number): number {
   const total = usage?.totalTokenCount;
   if (typeof total === 'number' && total > 0) return total;
@@ -28,6 +34,8 @@ export interface StreamReadResult {
 export interface ReadGeminiStreamOptions {
   firstTokenTimeoutMs?: number;
   idleTimeoutMs?: number;
+  maxThinkingDurationMs?: number;
+  onActivity?: (kind: 'thinking' | 'text') => void;
 }
 
 async function readChunkWithTimeout(
@@ -38,7 +46,7 @@ async function readChunkWithTimeout(
   let timerId: ReturnType<typeof setTimeout> | null = null;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timerId = setTimeout(() => {
-      reject(new GeminiError('network', timeoutMessage));
+      reject(new GeminiError('timeout', timeoutMessage));
     }, timeoutMs);
   });
 
@@ -52,8 +60,9 @@ async function readChunkWithTimeout(
 }
 
 /**
- * Parses Server-Sent Events (SSE) payloads returned by Google Gemini `:streamGenerateContent`
- * with both a first-visible-token deadline (preventing endless thinking stalls) and a per-chunk idle timeout.
+ * Parses Server-Sent Events (SSE) payloads from Google Gemini `:streamGenerateContent`.
+ * Treats active reasoning frames (`thought: true`) as live progress so slow thinking
+ * models are never aborted prematurely while still working; only silent/stalled streams time out.
  */
 export async function readGeminiSseStream(
   response: Response,
@@ -66,12 +75,15 @@ export async function readGeminiSseStream(
 
   const firstTokenTimeoutMs = options?.firstTokenTimeoutMs ?? STREAM_FIRST_TOKEN_TIMEOUT_MS;
   const idleTimeoutMs = options?.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+  const maxThinkingDurationMs =
+    options?.maxThinkingDurationMs ?? Math.max(firstTokenTimeoutMs * 2, 180_000);
   const streamStartedAt = Date.now();
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
   let accumulatedText = '';
+  let receivedAnyStreamData = false;
   let usageMetadata: UsageMetadata | undefined;
   let finishReason: string | undefined;
 
@@ -97,6 +109,8 @@ export async function readGeminiSseStream(
       return;
     }
 
+    receivedAnyStreamData = true;
+
     if (parsed.usageMetadata) {
       usageMetadata = parsed.usageMetadata;
     }
@@ -109,7 +123,10 @@ export async function readGeminiSseStream(
     const deltaText = extractPartsText(candidate);
     if (deltaText) {
       accumulatedText += deltaText;
+      options?.onActivity?.('text');
       onChunk(accumulatedText);
+    } else if (hasThoughtParts(candidate)) {
+      options?.onActivity?.('thinking');
     }
   };
 
@@ -117,23 +134,32 @@ export async function readGeminiSseStream(
     while (true) {
       const hasVisibleText = accumulatedText.length > 0;
       const elapsed = Date.now() - streamStartedAt;
-      const effectiveTimeoutMs = hasVisibleText
-        ? idleTimeoutMs
-        : Math.min(idleTimeoutMs, Math.max(1, firstTokenTimeoutMs - elapsed));
 
-      if (!hasVisibleText && elapsed >= firstTokenTimeoutMs) {
+      // Only enforce a hard cap before visible text if reasoning exceeds the generous safety ceiling.
+      if (!hasVisibleText && elapsed >= maxThinkingDurationMs) {
         throw new GeminiError(
-          'network',
-          'Response stream timed out waiting for the model to reply.'
+          'timeout',
+          'The model exceeded the maximum thinking duration without producing a visible answer.'
         );
+      }
+
+      // Before any bytes arrive, allow the model's full first-token window (e.g., 90s-120s for reasoning).
+      // Once SSE frames (including thinking chunks) are flowing, keep the stream alive via idleTimeoutMs.
+      let effectiveTimeoutMs: number;
+      if (hasVisibleText) {
+        effectiveTimeoutMs = idleTimeoutMs;
+      } else if (receivedAnyStreamData) {
+        effectiveTimeoutMs = Math.min(idleTimeoutMs, Math.max(1, maxThinkingDurationMs - elapsed));
+      } else {
+        effectiveTimeoutMs = Math.max(1, firstTokenTimeoutMs - elapsed);
       }
 
       const { done, value } = await readChunkWithTimeout(
         reader,
         effectiveTimeoutMs,
         hasVisibleText
-          ? 'Response stream stalled before finishing.'
-          : 'Response stream timed out waiting for the model to reply.'
+          ? 'Response stream went silent before finishing.'
+          : 'Response stream timed out waiting for the model to begin responding.'
       );
       if (done) break;
 

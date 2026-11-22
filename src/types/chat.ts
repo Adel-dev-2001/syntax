@@ -1,7 +1,11 @@
 export type GeminiErrorKind =
   | 'invalid_key'
+  | 'permission'
   | 'region'
+  | 'not_found'
   | 'quota'
+  | 'overloaded'
+  | 'timeout'
   | 'network'
   | 'server'
   | 'blocked'
@@ -39,12 +43,19 @@ export interface ChatSession {
   isPinned?: boolean;
 }
 
+export type GeminiModelTier = 'frontier' | 'pro' | 'hydrogen' | 'flash' | 'flash-lite' | 'unknown';
+
 export interface GeminiModelInfo {
   id: string;
   name: string;
   description: string;
   badge: string;
+  tier?: GeminiModelTier;
   maxTokens: number;
+  maxOutputTokens?: number;
+  supportsStreaming?: boolean;
+  routedToModelId?: string;
+  routingNotice?: string;
   recommendedFor: string;
   unverified?: boolean;
 }
@@ -64,6 +75,7 @@ export interface AppSettings {
   apiKey: string;
   rememberApiKey?: boolean;
   selectedModel: string;
+  manualModelPin?: boolean;
   temperature: number;
   customSystemPrompt: string;
   selectedPersonaId?: string;

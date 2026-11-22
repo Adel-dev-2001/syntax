@@ -12,10 +12,9 @@ import { DeleteChatModal } from './components/chat/DeleteChatModal';
 import { ChatSession } from './types/chat';
 import { StorageService } from './services/storageService';
 import {
-  clearAllModelCooldowns,
-  clearVerifiedModelsCache,
   DEFAULT_FREE_MODELS,
   getCachedAvailableModels,
+  resetAllKeyScopedCaches,
 } from './services/geminiApi';
 import { useToasts } from './hooks/useToasts';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -203,6 +202,7 @@ export const App: React.FC = () => {
       <div className="flex-1 flex flex-col h-full min-w-0 relative transition-all duration-300 z-10">
         <ChatHeader
           currentModel={settings.selectedModel}
+          manualModelPin={Boolean(settings.manualModelPin)}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={handleToggleSidebar}
           theme={settings.theme || 'light'}
@@ -295,24 +295,32 @@ export const App: React.FC = () => {
           const keyChanged = trimmedNewKey !== settings.apiKey.trim();
 
           if (!trimmedNewKey) {
-            clearAllModelCooldowns();
-            clearVerifiedModelsCache();
+            resetAllKeyScopedCaches();
             setAvailableModels(DEFAULT_FREE_MODELS);
             setAndPersistSettings({
               ...newSettings,
               apiKey: '',
+              manualModelPin: false,
               selectedModel: DEFAULT_FREE_MODELS[0].id,
             });
             return;
           }
 
           if (keyChanged) {
-            clearAllModelCooldowns();
-          }
-
-          const cachedNow = getCachedAvailableModels();
-          if (cachedNow.length > 0) {
-            setAvailableModels(cachedNow);
+            const cachedNow = getCachedAvailableModels();
+            const hasVerifiedCacheForNewKey =
+              cachedNow.length > 0 && cachedNow.some((m) => !m.unverified);
+            if (!hasVerifiedCacheForNewKey) {
+              resetAllKeyScopedCaches();
+              setAvailableModels(DEFAULT_FREE_MODELS);
+            } else {
+              setAvailableModels(cachedNow);
+            }
+          } else {
+            const cachedNow = getCachedAvailableModels();
+            if (cachedNow.length > 0) {
+              setAvailableModels(cachedNow);
+            }
           }
 
           setAndPersistSettings(newSettings);

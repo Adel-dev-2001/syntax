@@ -6,7 +6,7 @@ import {
   SEED_MODELS,
   VERIFIED_CACHE_TTL_MS,
 } from './config';
-import { isModelInCooldown } from './cooldowns';
+import { clearAllModelCooldowns, isModelInCooldown } from './cooldowns';
 import { classifyHttpError, GeminiError } from './errors';
 import { computeKeyFingerprint } from './keyFingerprint';
 import { isEligibleModel, isLatestAliasId, rankModels } from './modelCatalog';
@@ -28,6 +28,16 @@ const inFlightFetches = new Map<string, Promise<LiveFetchResult>>();
 export function clearVerifiedModelsCache(): void {
   safeStorage.remove(STORAGE_KEYS.LIVE_MODELS, 'local');
   safeStorage.remove(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
+}
+
+/**
+ * Atomically resets all key-scoped caches, cooldown states, and in-flight discovery promises
+ * whenever the user switches or removes their API key.
+ */
+export function resetAllKeyScopedCaches(): void {
+  clearVerifiedModelsCache();
+  clearAllModelCooldowns();
+  inFlightFetches.clear();
 }
 
 export function getCachedAvailableModels(): GeminiModelInfo[] {
@@ -120,7 +130,7 @@ async function runFetchLiveAvailableModels(
   const fingerprint = await computeKeyFingerprint(trimmedKey);
   const ptDay = getPacificDateKey();
   const signature = fingerprint
-    ? `v3:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v4:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
 
   if (!forceRefresh && signature) {

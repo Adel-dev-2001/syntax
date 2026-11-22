@@ -24,6 +24,7 @@ export const ModernSidebarOpenIcon: React.FC<{ className?: string }> = ({
 
 interface ChatHeaderProps {
   currentModel: string;
+  manualModelPin?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   theme: 'light' | 'dark';
@@ -38,6 +39,7 @@ interface ChatHeaderProps {
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
   currentModel,
+  manualModelPin = false,
   sidebarOpen,
   onToggleSidebar,
   theme,
@@ -152,7 +154,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
               }`}
             >
-              {activeModel?.unverified ? 'Unverified' : 'Auto'}
+              {activeModel?.unverified ? 'Unverified' : manualModelPin ? 'Pinned' : 'Auto'}
             </span>
           </button>
         )}

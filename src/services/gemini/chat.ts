@@ -1,7 +1,8 @@
 import { ChatMessage } from '../../types/chat';
 import { geminiFetch } from './client';
-import { CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
-import { isModelInCooldown, recordModelCooldown } from './cooldowns';
+import { buildChatRequestBody, buildGeminiContents } from './chatRequest';
+import { SEED_MODELS } from './config';
+import { getModelCooldownInfo, isModelInCooldown, recordModelCooldown } from './cooldowns';
 import { getCachedAvailableModels } from './discovery';
 import {
   classifyHttpError,
@@ -9,22 +10,18 @@ import {
   isDailyQuotaErrorMessage,
   isModelUnavailableMessage,
   isQuotaErrorMessage,
+  isStreamingUnsupportedMessage,
 } from './errors';
 import { orderFailoverModels, parseModelVersion } from './modelCatalog';
+import { resolveModelProfile } from './modelProfiles';
 import { buildCreatorDirective, buildLocalFallbackResponse } from './prompts';
 import { computeTokenCount, extractPartsText, readGeminiSseStream } from './stream';
-import {
-  GeminiChatResponse,
-  GeminiPart,
-  GeminiRequestBody,
-  GeminiRequestContent,
-  GenerateContentResponse,
-  GoogleErrorPayload,
-} from './types';
+import { GeminiChatResponse, GenerateContentResponse, GoogleErrorPayload } from './types';
 
 export interface SendGeminiChatParams {
   apiKey: string;
   model: string;
+  manualModelPin?: boolean;
   messages: ChatMessage[];
   systemInstruction?: string;
   temperature?: number;
@@ -32,72 +29,10 @@ export interface SendGeminiChatParams {
   onToken?: (accumulatedText: string, activeModelId: string) => void;
 }
 
-const DATA_URL_REGEX = /^data:([^;]+);base64,(.+)$/;
-
-function buildGeminiContents(messages: ChatMessage[]): GeminiRequestContent[] {
-  const contents: GeminiRequestContent[] = [];
-
-  for (const msg of messages) {
-    if (msg.error) continue;
-
-    const parts: GeminiPart[] = [];
-    if (msg.images && msg.images.length > 0) {
-      for (const imgUrl of msg.images) {
-        const match = DATA_URL_REGEX.exec(imgUrl);
-        if (match) {
-          parts.push({
-            inlineData: { mimeType: match[1], data: match[2] },
-          });
-        }
-      }
-    }
-
-    if (msg.content && msg.content.trim()) {
-      parts.push({ text: msg.content });
-    }
-
-    if (parts.length > 0) {
-      contents.push({
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts,
-      });
-    }
-  }
-
-  return contents;
-}
-
-function buildChatRequestBody(
-  activeModel: string,
-  contents: GeminiRequestContent[],
-  fullSystemText: string,
-  temperature: number,
-  includeThinkingConfig: boolean
-): GeminiRequestBody {
-  const parsedVersion = parseModelVersion(activeModel);
-  const isGen4OrNewer = parsedVersion !== null && parsedVersion.major >= 4;
-  const isGen3OrNewer = parsedVersion !== null && parsedVersion.major >= 3;
-
-  return {
-    contents,
-    generationConfig: {
-      maxOutputTokens: isGen3OrNewer ? 16384 : 8192,
-      // Gemini 4+ models ignore/reject legacy sampling params like temperature and default to
-      // slow high-depth reasoning unless thinkingLevel is bounded to medium for interactive chat.
-      ...(isGen4OrNewer ? {} : { temperature }),
-      ...(isGen4OrNewer && includeThinkingConfig
-        ? { thinkingConfig: { thinkingLevel: 'medium' } }
-        : {}),
-    },
-    systemInstruction: {
-      parts: [{ text: fullSystemText }],
-    },
-  };
-}
-
 export async function sendGeminiChat({
   apiKey,
   model,
+  manualModelPin = false,
   messages,
   systemInstruction,
   temperature = 0.7,
@@ -119,41 +54,59 @@ export async function sendGeminiChat({
 
   const cachedModels = getCachedAvailableModels();
   const baseModels = cachedModels.length > 0 ? cachedModels : SEED_MODELS;
-  // Always evaluate in canonical priority order so higher-ranked models automatically recover
-  // as soon as their cooldown expires instead of remaining stuck on a lower fallback model.
-  const orderedIds = orderFailoverModels(baseModels);
+  // When the user explicitly pinned a model, honor it first; otherwise evaluate in canonical
+  // capability order so higher-priority models automatically recover once cooldown expires.
+  const orderedIds = manualModelPin
+    ? orderFailoverModels(baseModels, model)
+    : orderFailoverModels(baseModels);
   const requestedModel = model && orderedIds.includes(model) ? model : orderedIds[0];
   const requestedIdx = requestedModel ? orderedIds.indexOf(requestedModel) : 0;
 
-  // Try non-cooldown candidates first, then fall back to cooldown models only if none remain.
   const readyIds = orderedIds.filter((id) => !isModelInCooldown(id));
   const coolingIds = orderedIds.filter((id) => isModelInCooldown(id));
   const candidatesToTry = readyIds.length > 0 ? [...readyIds, ...coolingIds] : orderedIds;
 
   const primaryModel = requestedModel || candidatesToTry[0];
+  const primaryCooldown = primaryModel ? getModelCooldownInfo(primaryModel) : null;
   const bypassedPrimaryOnCooldown = Boolean(
     primaryModel && isModelInCooldown(primaryModel) && candidatesToTry[0] !== primaryModel
   );
   const contents = buildGeminiContents(messages);
   let lastError: GeminiError | null = null;
-  let lastSwitchReason: 'quota' | 'deprecated' | undefined = bypassedPrimaryOnCooldown
-    ? 'quota'
+  let lastSwitchReason: 'quota' | 'overloaded' | 'timeout' | 'deprecated' | undefined =
+    bypassedPrimaryOnCooldown
+      ? primaryCooldown?.reason === 'overloaded'
+        ? 'overloaded'
+        : primaryCooldown?.reason === 'timeout'
+          ? 'timeout'
+          : 'quota'
+      : undefined;
+  let lastSwitchDetail: string | undefined = bypassedPrimaryOnCooldown
+    ? primaryCooldown?.detail
     : undefined;
 
   for (const activeModel of candidatesToTry) {
     const activeInfo = baseModels.find((m) => m.id === activeModel);
+    const profile = resolveModelProfile(
+      activeModel,
+      parseModelVersion(activeModel),
+      activeInfo?.maxOutputTokens
+    );
+
     const verifiedModelsContext = baseModels
       .filter((m) => !m.unverified)
       .map((m) => ({
         id: m.id,
         name: m.name,
         inCooldown: isModelInCooldown(m.id),
+        routedToModelId: m.routedToModelId,
       }));
 
     const fullSystemText = [
       buildCreatorDirective({
         activeModelId: activeModel,
         activeModelName: activeInfo?.name,
+        activeRoutingNotice: activeInfo?.routingNotice || profile.routingNotice,
         verifiedModels: verifiedModelsContext,
       }),
       systemInstruction?.trim() || '',
@@ -161,19 +114,21 @@ export async function sendGeminiChat({
       .filter(Boolean)
       .join('\n\n');
 
-    const parsedVersion = parseModelVersion(activeModel);
-    const sentThinkingConfig = parsedVersion !== null && parsedVersion.major >= 4;
-    const action = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
+    let useStreamForModel = stream && activeInfo?.supportsStreaming !== false;
+    const sentThinkingConfig = profile.supportsThinkingLevel;
 
-    const executeRequest = (includeThinkingConfig: boolean) =>
+    const executeRequest = (useStream: boolean, includeThinkingConfig: boolean) =>
       geminiFetch(
-        `models/${encodeURIComponent(activeModel)}:${action}`,
+        `models/${encodeURIComponent(activeModel)}:${
+          useStream ? 'streamGenerateContent?alt=sse' : 'generateContent'
+        }`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
             buildChatRequestBody(
               activeModel,
+              activeInfo,
               contents,
               fullSystemText,
               temperature,
@@ -182,19 +137,37 @@ export async function sendGeminiChat({
           ),
         },
         trimmedKey,
-        CHAT_TIMEOUT_MS
+        profile.timeouts.headerTimeoutMs
       );
 
     let response: Response;
     try {
-      response = await executeRequest(sentThinkingConfig);
+      response = await executeRequest(useStreamForModel, sentThinkingConfig);
+
+      if (useStreamForModel && (response.status === 400 || response.status === 404)) {
+        const cloneBody = (await response
+          .clone()
+          .json()
+          .catch(() => undefined)) as { error?: GoogleErrorPayload } | undefined;
+        if (isStreamingUnsupportedMessage(response.status, cloneBody?.error?.message || '')) {
+          useStreamForModel = false;
+          response = await executeRequest(false, sentThinkingConfig);
+        }
+      }
+
       if (response.status === 400 && sentThinkingConfig) {
-        response = await executeRequest(false);
+        response = await executeRequest(useStreamForModel, false);
       }
     } catch (err: unknown) {
-      if (err instanceof GeminiError && /timed out/i.test(err.message)) {
-        recordModelCooldown(activeModel);
-        lastSwitchReason = 'quota';
+      const isTimeout =
+        err instanceof GeminiError && (err.kind === 'timeout' || /timed out/i.test(err.message));
+      if (isTimeout) {
+        recordModelCooldown(activeModel, Date.now(), {
+          reason: 'timeout',
+          detail: err.message,
+        });
+        lastSwitchReason = 'timeout';
+        lastSwitchDetail = err.message;
       }
       lastError =
         err instanceof GeminiError
@@ -216,29 +189,57 @@ export async function sendGeminiChat({
       }
 
       const classified = classifyHttpError(response.status, payload);
-      if (classified.kind === 'invalid_key' || classified.kind === 'region') {
+      // Auth (401), permission (403), and region restrictions never silently fail over.
+      if (
+        classified.kind === 'invalid_key' ||
+        classified.kind === 'permission' ||
+        classified.kind === 'region'
+      ) {
         throw classified;
       }
 
       const detail = payload?.message || '';
       if (response.status === 429 || isQuotaErrorMessage(detail)) {
+        const isDaily = isDailyQuotaErrorMessage(payload);
         recordModelCooldown(activeModel, Date.now(), {
-          isDaily: isDailyQuotaErrorMessage(payload),
+          isDaily,
+          reason: isDaily ? 'rpd' : 'rpm',
+          detail: classified.message,
+          httpStatus: 429,
         });
         lastSwitchReason = 'quota';
+        lastSwitchDetail = classified.message;
         lastError = classified;
         continue;
       }
 
       if (response.status === 503) {
-        recordModelCooldown(activeModel);
-        lastSwitchReason = 'quota';
+        recordModelCooldown(activeModel, Date.now(), {
+          reason: 'overloaded',
+          detail: classified.message,
+          httpStatus: 503,
+        });
+        lastSwitchReason = 'overloaded';
+        lastSwitchDetail = classified.message;
         lastError = classified;
         continue;
       }
 
-      if (isModelUnavailableMessage(response.status, detail)) {
+      if (response.status === 504 || response.status === 408) {
+        recordModelCooldown(activeModel, Date.now(), {
+          reason: 'timeout',
+          detail: classified.message,
+          httpStatus: response.status,
+        });
+        lastSwitchReason = 'timeout';
+        lastSwitchDetail = classified.message;
+        lastError = classified;
+        continue;
+      }
+
+      if (response.status === 404 || isModelUnavailableMessage(response.status, detail)) {
         lastSwitchReason = 'deprecated';
+        lastSwitchDetail = classified.message;
         lastError = classified;
         continue;
       }
@@ -251,13 +252,21 @@ export async function sendGeminiChat({
     let finishReason: string | undefined;
     let usageMetadata;
 
-    if (stream && response.body) {
+    if (useStreamForModel && response.body) {
       let emittedAnyToken = false;
       try {
-        const streamed = await readGeminiSseStream(response, (accumulated) => {
-          emittedAnyToken = true;
-          onToken?.(accumulated, activeModel);
-        });
+        const streamed = await readGeminiSseStream(
+          response,
+          (accumulated) => {
+            emittedAnyToken = true;
+            onToken?.(accumulated, activeModel);
+          },
+          {
+            firstTokenTimeoutMs: profile.timeouts.firstTokenTimeoutMs,
+            idleTimeoutMs: profile.timeouts.idleTimeoutMs,
+            maxThinkingDurationMs: profile.timeouts.maxThinkingDurationMs,
+          }
+        );
         finalText = streamed.text;
         finishReason = streamed.finishReason;
         usageMetadata = streamed.usageMetadata;
@@ -267,14 +276,17 @@ export async function sendGeminiChat({
             ? err
             : new GeminiError('network', 'Response stream was interrupted before completion.');
         }
-        // Stalled before emitting any visible text (e.g., overloaded thinking model):
-        // put it on a short cooldown and automatically fail over to the next ready model.
-        recordModelCooldown(activeModel);
-        lastSwitchReason = 'quota';
-        lastError =
+        const timeoutErr =
           err instanceof GeminiError
             ? err
-            : new GeminiError('network', 'Response stream timed out waiting for the model.');
+            : new GeminiError('timeout', 'Response stream timed out waiting for the model.');
+        recordModelCooldown(activeModel, Date.now(), {
+          reason: 'timeout',
+          detail: timeoutErr.message,
+        });
+        lastSwitchReason = 'timeout';
+        lastSwitchDetail = timeoutErr.message;
+        lastError = timeoutErr;
         continue;
       }
     } else {
@@ -303,7 +315,8 @@ export async function sendGeminiChat({
     const latencyMs = Math.round(performance.now() - startTime);
     const activeIdx = orderedIds.indexOf(activeModel);
     const switched = Boolean(primaryModel && activeModel !== primaryModel);
-    const recoveredHigherModel = switched && activeIdx >= 0 && activeIdx < requestedIdx;
+    const recoveredHigherModel =
+      !manualModelPin && switched && activeIdx >= 0 && activeIdx < requestedIdx;
 
     return {
       text: finalText,
@@ -316,6 +329,7 @@ export async function sendGeminiChat({
           ? 'recovered'
           : lastSwitchReason || 'quota'
         : undefined,
+      switchDetail: switched && !recoveredHigherModel ? lastSwitchDetail : undefined,
       isSafetyBlocked: finishReason === 'SAFETY',
     };
   }

@@ -2,11 +2,13 @@ export interface WorkspaceModelStatus {
   id: string;
   name: string;
   inCooldown: boolean;
+  routedToModelId?: string;
 }
 
 export interface WorkspaceRuntimeContext {
   activeModelId: string;
   activeModelName?: string;
+  activeRoutingNotice?: string;
   verifiedModels: WorkspaceModelStatus[];
 }
 
@@ -32,17 +34,22 @@ export function buildCreatorDirective(context: string | WorkspaceRuntimeContext)
                 : m.inCooldown
                   ? 'temporary cooldown'
                   : 'standby';
-            return `#${idx + 1} ${m.name} (${m.id}) [${state}]`;
+            const routeTag = m.routedToModelId ? `; routed by Google to ${m.routedToModelId}` : '';
+            return `#${idx + 1} ${m.name} (${m.id}) [${state}${routeTag}]`;
           })
           .join(', ')
       : activeLabel;
 
+  const routingLine = runtime.activeRoutingNotice
+    ? `\n- Backend routing note: ${runtime.activeRoutingNotice}`
+    : '';
+
   return `You are Syntax, a client-side AI coding and general workspace built by Adel Mohamed and powered by Google Gemini.
 
 Live workspace context (reference ONLY when the user asks who you are, which models you use/can reach, or what features you support):
-- Active model handling this reply: ${activeLabel}.
+- Active model handling this reply: ${activeLabel}.${routingLine}
 - Verified Gemini models currently discovered for the user's API key (priority order): ${pipelineSummary}.
-- Automatic model routing: Syntax is NOT permanently locked to one model. It dynamically discovers the highest available Gemini models for the user's API key (free or paid), switches automatically on rate limits (429) or overload/timeouts (503), and restores higher-priority models automatically after cooldown or daily quota reset at midnight Pacific Time (PT). While you cannot manually force a model switch mid-reply, Syntax's routing engine automatically switches between the verified models above across requests.
+- Automatic model routing: Syntax is NOT permanently locked to one model. It dynamically discovers the highest available Gemini models for the user's API key (free or paid), switches transparently with clear reasons on rate limits (429) or server overload (503/504), and restores higher-priority models automatically after cooldown or daily quota reset at midnight Pacific Time (PT). Note that Google routes gemini-3.7-flash API requests to Gemini 3.8 Flash on the backend; do not claim they always run as independent backends. While you cannot manually force a model switch mid-reply, Syntax's routing engine manages model selection across requests.
 - Supported workspace features: Markdown & code formatting, live sandboxed previews for HTML/CSS/SVG/Canvas, isolated Web Worker JavaScript execution inside code blocks, analyzing user-attached images, custom instructions & browser-local memory, and vector PDF conversation export (with Markdown fallback).
 - Explicit limitations: Direct image generation, video generation, live web browsing/search, and direct access to the user's local files or terminal are not supported.
 

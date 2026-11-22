@@ -365,4 +365,73 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
       testSpy.mockRestore();
     }
   });
+
+  it('displays Gemini 3.7 Flash routing notice and allows pinning any verified model', () => {
+    const onSave = vi.fn();
+    render(
+      <SettingsModal
+        isOpen={true}
+        onClose={() => {}}
+        onSave={onSave}
+        onClearConversations={() => {}}
+        settings={{
+          ...DEFAULT_SETTINGS,
+          apiKey: 'AIzaRoutingNoticeTestKey',
+          selectedModel: 'gemini-4-hydrogen',
+        }}
+        availableModels={[
+          {
+            id: 'gemini-4-hydrogen',
+            name: 'Gemini 4 Hydrogen',
+            badge: 'Newest',
+            tier: 'hydrogen',
+            description: 'Gemini 4 Hydrogen',
+            maxTokens: 1_048_576,
+            maxOutputTokens: 65_536,
+            recommendedFor: 'Fast reasoning',
+            unverified: false,
+          },
+          {
+            id: 'gemini-3.8-flash',
+            name: 'Gemini 3.8 Flash',
+            badge: 'Stable',
+            tier: 'flash',
+            description: 'Gemini 3.8 Flash',
+            maxTokens: 1_048_576,
+            maxOutputTokens: 65_536,
+            recommendedFor: 'General',
+            unverified: false,
+          },
+          {
+            id: 'gemini-3.7-flash',
+            name: 'Gemini 3.7 Flash',
+            badge: 'Routed',
+            tier: 'flash',
+            description: 'Gemini 3.7 Flash',
+            maxTokens: 1_048_576,
+            maxOutputTokens: 65_536,
+            routedToModelId: 'gemini-3.8-flash',
+            routingNotice:
+              'Google routes gemini-3.7-flash API requests to Gemini 3.8 Flash on the backend.',
+            recommendedFor: 'General',
+            unverified: false,
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText(/Google routes gemini-3\.7-flash API requests to Gemini 3\.8 Flash/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Gemini 3\.7 Flash/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selectedModel: 'gemini-3.7-flash',
+        manualModelPin: true,
+      })
+    );
+  });
 });

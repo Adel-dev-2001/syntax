@@ -1,6 +1,10 @@
 import React from 'react';
 import { AlertCircle, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
-import { hasDailyQuotaHitToday, isModelInCooldown } from '../../services/geminiApi';
+import {
+  getModelCooldownInfo,
+  hasDailyQuotaHitToday,
+  isModelInCooldown,
+} from '../../services/geminiApi';
 import { AppSettings, GeminiModelInfo, ModelSyncError } from '../../types/chat';
 
 interface ModelRoutingCardProps {
@@ -11,11 +15,55 @@ interface ModelRoutingCardProps {
   syncError: ModelSyncError | null;
   testStatus: 'idle' | 'testing' | 'success' | 'error';
   modelList: GeminiModelInfo[];
+  onSelectModel?: (modelId: string) => void;
+  onEnableAuto?: () => void;
+}
+
+function getModelBadgeStatus(modelId: string): {
+  cooling: boolean;
+  shortTag: string;
+  detailText: string;
+} {
+  const dailyExhausted = hasDailyQuotaHitToday(modelId);
+  const info = getModelCooldownInfo(modelId);
+  const cooling = dailyExhausted || isModelInCooldown(modelId);
+
+  if (!cooling) {
+    return { cooling: false, shortTag: '', detailText: '' };
+  }
+  if (dailyExhausted || info?.reason === 'rpd') {
+    return {
+      cooling: true,
+      shortTag: '(Daily limit · 429)',
+      detailText:
+        info?.detail || 'Daily quota (RPD) reached — resets at midnight Pacific Time (PT)',
+    };
+  }
+  if (info?.reason === 'overloaded') {
+    return {
+      cooling: true,
+      shortTag: '(Overloaded · 503)',
+      detailText: info?.detail || 'HTTP 503: Google servers temporarily overloaded',
+    };
+  }
+  if (info?.reason === 'timeout') {
+    const code = info.httpStatus ? ` · ${info.httpStatus}` : '';
+    return {
+      cooling: true,
+      shortTag: `(Timed out${code})`,
+      detailText: info?.detail || 'Temporary timeout — retries automatically in ~30s',
+    };
+  }
+  return {
+    cooling: true,
+    shortTag: '(Rate limit · 429)',
+    detailText: info?.detail || 'Per-minute rate limit (RPM) reached — retries shortly',
+  };
 }
 
 /**
- * Displays live model verification state, active verified/unverified model card,
- * and priority failover chain with cooldown indicators.
+ * Displays live model verification state, active model details, routing notices,
+ * and an interactive priority model list with transparent cooldown and status reasons.
  */
 export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
   formData,
@@ -25,6 +73,8 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
   syncError,
   testStatus,
   modelList,
+  onSelectModel,
+  onEnableAuto,
 }) => {
   const trimmedInputKey = formData.apiKey.trim();
   const trimmedSavedKey = savedApiKey.trim();
@@ -68,6 +118,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
 
   const activeObj = modelList.find((m) => m.id === formData.selectedModel) || modelList[0];
   const isUnverified = Boolean(activeObj?.unverified);
+  const routedModels = modelList.filter((m) => Boolean(m.routingNotice));
 
   return (
     <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
@@ -77,14 +128,25 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
             Automatic model routing
           </span>
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Selects the highest verified model for your key (free or paid) with failover
+            Selects the highest verified model for your key (free or paid), or click any model below
+            to pin it
           </span>
         </div>
-        {showModelStatus && (
-          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 whitespace-nowrap flex-shrink-0">
-            Auto-select
-          </span>
-        )}
+        {showModelStatus &&
+          (formData.manualModelPin && onEnableAuto ? (
+            <button
+              type="button"
+              onClick={onEnableAuto}
+              className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer"
+              title="Click to return to automatic highest-model selection"
+            >
+              Pinned · Auto
+            </button>
+          ) : (
+            <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 whitespace-nowrap flex-shrink-0">
+              Auto-select
+            </span>
+          ))}
       </div>
 
       {isSyncingInitialModels ? (
@@ -175,7 +237,9 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                     />
                   </div>
                   <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    {activeObj.id} • Active ({activeObj.badge})
+                    {activeObj.id} • {formData.manualModelPin ? 'Pinned' : 'Active'} (
+                    {activeObj.badge})
+                    {activeObj.routedToModelId ? ` → ${activeObj.routedToModelId}` : ''}
                   </div>
                 </div>
               </div>
@@ -206,45 +270,47 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {modelList.map((m, idx) => {
                   const isCurrent = m.id === (formData.selectedModel || modelList[0].id);
-                  const dailyExhausted = hasDailyQuotaHitToday(m.id);
-                  const cooling = dailyExhausted || isModelInCooldown(m.id);
-                  const statusLabel = dailyExhausted
-                    ? 'Daily limit reached — resets at midnight PT'
-                    : cooling
-                      ? 'Temporary cooldown'
-                      : isCurrent
-                        ? 'Active'
-                        : 'Standby';
+                  const { cooling, shortTag, detailText } = getModelBadgeStatus(m.id);
+                  const statusLabel = cooling ? detailText : isCurrent ? 'Active' : 'Ready';
+                  const routeTip = m.routingNotice ? ` | ${m.routingNotice}` : '';
+
                   return (
-                    <span
+                    <button
+                      type="button"
                       key={m.id}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium border ${
-                        cooling
-                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                          : isCurrent
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                            : 'bg-white dark:bg-[#121216] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10'
+                      onClick={() => onSelectModel?.(m.id)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium border transition-colors cursor-pointer ${
+                        isCurrent && !cooling
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          : cooling
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 hover:border-amber-500/40'
+                            : 'bg-white dark:bg-[#121216] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:border-indigo-500/40 hover:text-zinc-900 dark:hover:text-zinc-200'
                       }`}
-                      title={`${m.id} (${statusLabel}) — ${m.description}`}
+                      title={`${m.id} (${statusLabel})${routeTip} — ${m.description}`}
                     >
                       <span className="font-mono text-[9.5px] opacity-70">#{idx + 1}</span>
                       <span>{m.name}</span>
-                      {cooling && (
-                        <span className="text-[9px] opacity-80">
-                          {dailyExhausted ? '(Daily limit)' : '(Cooldown)'}
-                        </span>
+                      {m.routedToModelId && !cooling && (
+                        <span className="text-[9px] opacity-75">(→ 3.8)</span>
                       )}
-                    </span>
+                      {cooling && <span className="text-[9px] opacity-85">{shortTag}</span>}
+                    </button>
                   );
                 })}
               </div>
             </div>
           )}
 
+          {routedModels.length > 0 && (
+            <p className="text-[11px] text-indigo-600 dark:text-indigo-400 leading-relaxed">
+              {routedModels[0].routingNotice}
+            </p>
+          )}
+
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            When the active model hits a rate limit, Syntax switches to the next available model and
-            restores higher-priority models after cooldown or daily quota reset at midnight Pacific
-            Time (PT).
+            When the active model hits a rate limit or overload, Syntax explains the failure reason,
+            uses the next available model, and restores higher-priority models after cooldown or
+            daily quota reset at midnight Pacific Time (PT).
           </p>
         </>
       )}

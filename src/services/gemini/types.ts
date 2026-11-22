@@ -77,7 +77,8 @@ export interface ParsedModelVersion {
   patch: number;
 }
 
-export type ProbeStatus = 'ok' | 'rate_limited' | 'overloaded' | 'zero_quota' | 'dead' | 'unknown';
+export type ProbeStatus =
+  'ok' | 'rate_limited' | 'overloaded' | 'timed_out' | 'zero_quota' | 'dead' | 'unknown';
 
 export interface LiveModelSyncResult {
   hasChanges: boolean;
@@ -94,7 +95,8 @@ export interface GeminiChatResponse {
   latencyMs: number;
   estimatedTokens: number;
   switchedFrom?: string;
-  switchedReason?: 'quota' | 'deprecated' | 'recovered';
+  switchedReason?: 'quota' | 'overloaded' | 'timeout' | 'deprecated' | 'recovered';
+  switchDetail?: string;
   isAllQuotaExhausted?: boolean;
   isSafetyBlocked?: boolean;
   usedLocalOnboarding?: boolean;

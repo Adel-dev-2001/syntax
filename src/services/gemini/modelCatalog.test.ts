@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { isEligibleModel, parseModelVersion, rankModels } from './modelCatalog';
+import { detectModelTier, isEligibleModel, parseModelVersion, rankModels } from './modelCatalog';
+import { resolveModelProfile } from './modelProfiles';
 import { isForbiddenOrObsoleteModel, parseAndRankFreeModels } from '../geminiApi';
 
 describe('modelCatalog eligibility, parsing, and ranking', () => {
@@ -120,6 +121,70 @@ describe('modelCatalog eligibility, parsing, and ranking', () => {
     );
     expect(rankedIds.indexOf('gemini-2.5-flash')).toBeLessThan(
       rankedIds.indexOf('gemini-flash-exp-0827')
+    );
+  });
+
+  it('classifies Gemini 4 Hydrogen, Gemini 3.8 Flash, and Gemini 3.7 Flash explicitly (never unknown), ranks by capability, and discloses 3.7 routing', () => {
+    expect(detectModelTier('gemini-4-hydrogen')).toBe('hydrogen');
+    expect(detectModelTier('gemini-4-carbon')).toBe('frontier');
+    expect(detectModelTier('gemini-4-argon')).toBe('frontier');
+    expect(detectModelTier('gemini-4-neon')).toBe('frontier');
+    expect(detectModelTier('gemini-3.8-flash')).toBe('flash');
+    expect(detectModelTier('gemini-3.7-flash')).toBe('flash');
+    expect(detectModelTier('gemini-3.5-flash-lite')).toBe('flash-lite');
+
+    // Intentional alphabetical scramble to prove ranking uses capability scores, not alphabetical order
+    const raw = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-4-neon',
+      'gemini-4-hydrogen',
+      'gemini-4-argon',
+      'gemini-4-carbon',
+    ].map((id) => ({
+      name: `models/${id}`,
+      displayName: id,
+      supportedGenerationMethods: ['generateContent', 'streamGenerateContent'],
+      inputTokenLimit: 1_048_576,
+      outputTokenLimit: 65_536,
+    }));
+
+    const ranked = rankModels(raw);
+    expect(ranked.map((m) => m.id)).toEqual([
+      'gemini-4-carbon',
+      'gemini-4-argon',
+      'gemini-4-neon',
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'gemini-3.7-flash',
+      'gemini-3.5-flash-lite',
+    ]);
+
+    // Gemini 3.7 Flash is preserved with its exact ID and explicit Google backend routing notice
+    const flash37 = ranked.find((m) => m.id === 'gemini-3.7-flash');
+    expect(flash37).toBeDefined();
+    expect(flash37?.tier).toBe('flash');
+    expect(flash37?.routedToModelId).toBe('gemini-3.8-flash');
+    expect(flash37?.routingNotice).toMatch(/Gemini 3\.8 Flash/i);
+    expect(flash37?.maxOutputTokens).toBe(65_536);
+
+    // Per-model timeout & capability profiles reflect reasoning headroom
+    const hydrogenProfile = resolveModelProfile('gemini-4-hydrogen', {
+      major: 4,
+      minor: 0,
+      patch: 0,
+    });
+    const liteProfile = resolveModelProfile('gemini-3.5-flash-lite', {
+      major: 3,
+      minor: 5,
+      patch: 0,
+    });
+    expect(hydrogenProfile.timeouts.firstTokenTimeoutMs).toBeGreaterThanOrEqual(90_000);
+    expect(hydrogenProfile.supportsTemperature).toBe(false);
+    expect(hydrogenProfile.defaultMaxOutputTokens).toBe(65_536);
+    expect(liteProfile.supportsTemperature).toBe(true);
+    expect(liteProfile.timeouts.firstTokenTimeoutMs).toBeLessThan(
+      hydrogenProfile.timeouts.firstTokenTimeoutMs
     );
   });
 });

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  clearAllModelCooldowns,
-  clearVerifiedModelsCache,
   getCachedAvailableModels,
   getPreferredActiveModel,
+  resetAllKeyScopedCaches,
   testGeminiConnection,
 } from '../services/geminiApi';
 import { DEFAULT_REMEMBER_API_KEY } from '../services/storageKeys';
@@ -112,11 +111,10 @@ export function useSettingsModalState({
   }, [isOpen, onClose]);
 
   const handleClearKey = () => {
-    clearVerifiedModelsCache();
-    clearAllModelCooldowns();
+    resetAllKeyScopedCaches();
     setModelList([]);
     setProbeReturnedUnverified(false);
-    const clearedSettings: AppSettings = { ...formData, apiKey: '' };
+    const clearedSettings: AppSettings = { ...formData, apiKey: '', manualModelPin: false };
     setFormData(clearedSettings);
     setTestStatus('idle');
     setTestMessage('API key cleared.');
@@ -143,7 +141,7 @@ export function useSettingsModalState({
 
     const keyChanged = key !== settings.apiKey.trim();
     if (keyChanged) {
-      clearAllModelCooldowns();
+      resetAllKeyScopedCaches();
     }
 
     setProbeReturnedUnverified(false);
@@ -162,11 +160,22 @@ export function useSettingsModalState({
           result.models && result.models.length > 0
             ? getPreferredActiveModel(result.models)
             : formData.selectedModel;
+        const nextManualPin = keyChanged ? false : Boolean(formData.manualModelPin);
         setProbeReturnedUnverified(false);
         setTestStatus('success');
         setTestMessage(result.message);
-        setFormData((prev) => ({ ...prev, apiKey: key, selectedModel: updatedSelectedModel }));
-        onSave({ ...formData, apiKey: key, selectedModel: updatedSelectedModel });
+        setFormData((prev) => ({
+          ...prev,
+          apiKey: key,
+          selectedModel: updatedSelectedModel,
+          manualModelPin: nextManualPin,
+        }));
+        onSave({
+          ...formData,
+          apiKey: key,
+          selectedModel: updatedSelectedModel,
+          manualModelPin: nextManualPin,
+        });
         if (!keyChanged) {
           onNotify?.('success', 'Connection verified', result.message);
         }
@@ -248,7 +257,7 @@ export function useSettingsModalState({
     const trimmedNewKey = formData.apiKey.trim();
     const keyChanged = trimmedNewKey !== settings.apiKey.trim();
     if (keyChanged && testStatus !== 'success') {
-      clearVerifiedModelsCache();
+      resetAllKeyScopedCaches();
       if (trimmedNewKey && typeof navigator !== 'undefined' && !navigator.onLine) {
         onNotify?.(
           'warning',
@@ -257,7 +266,7 @@ export function useSettingsModalState({
         );
       }
     }
-    onSave(formData);
+    onSave(keyChanged ? { ...formData, manualModelPin: false } : formData);
     onClose();
   };
 

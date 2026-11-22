@@ -8,25 +8,25 @@
 
 ## Reporting a vulnerability
 
-If you discover a security vulnerability in Syntax, please report it responsibly by opening a private security advisory in the GitHub repository (`Security` tab -> `Advisories` -> `Report a vulnerability`) or contacting the repository owner at https://github.com/Adel-dev-2001.
+If you find a security issue in Syntax, report it privately through GitHub Security Advisories (`Security` tab -> `Advisories` -> `Report a vulnerability`) or contact the maintainer at https://github.com/Adel-dev-2001.
 
-Please avoid posting exploit details in public issues until a fix or mitigation has been released.
+Please wait until a fix or mitigation is published before sharing exploit details publicly.
 
-## Security architecture & known limitations
+## Security architecture and limitations
 
-Syntax is a static, client-side web application with no backend server. Understanding its client-side security boundaries is essential when handling API keys and running generated code:
+Syntax is a static client-side web application with no backend server. Keep these boundaries in mind when storing API keys or running generated code:
 
-1. **API key storage and transmission**
-   - By default (`DEFAULT_REMEMBER_API_KEY = false`), your Gemini API key is kept only in `sessionStorage` and is cleared when the browser session closes.
-   - If you explicitly enable **Remember key on this device**, the key is stored in browser `localStorage` so it persists across restarts.
-   - Requests send the API key via the `x-goog-api-key` HTTP header directly to `https://generativelanguage.googleapis.com` rather than in query parameters (`?key=`).
-   - Like any pure client-side web app hosted on shared GitHub Pages (`adel-dev-2001.github.io`), API keys accessible in browser JavaScript cannot be hidden from browser DevTools or malicious browser extensions/XSS running on the same origin.
+1. API key storage and transport
+   - By default (`DEFAULT_REMEMBER_API_KEY = false`), the Gemini API key is stored only in `sessionStorage` and cleared when the browser session ends.
+   - Enabling Remember key on this device persists the key in `localStorage`.
+   - Requests send the key in the `x-goog-api-key` HTTP header directly to `https://generativelanguage.googleapis.com` rather than in `?key=` query strings.
+   - As with any pure client-side app hosted on shared GitHub Pages (`adel-dev-2001.github.io`), any key accessible to browser JavaScript can be read via browser DevTools, extensions, or same-origin XSS.
 
-2. **Sandboxed HTML, SVG, Canvas, and JavaScript previews**
-   - Interactive previews run inside an opaque-origin `<iframe sandbox="allow-scripts allow-forms allow-modals">` without `allow-same-origin` or `allow-top-navigation`, isolating DOM/storage access from the main Syntax shell.
-   - Standalone JavaScript snippets execute inside a Blob Web Worker inside an isolated `sandbox="allow-scripts"` iframe (`5000 ms` limit via `worker.terminate()`) by wrapping user code between static prefix/suffix strings without `eval` or `new Function`, keeping the main UI thread responsive and honoring strict CSP without `'unsafe-eval'`.
-   - **CSP allowlist & trade-off**: The top-level `<meta http-equiv="Content-Security-Policy">` restricts `script-src`, `style-src`, and `font-src` to explicit CDN origins (`cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `cdn.tailwindcss.com`, `code.jquery.com`, `ajax.googleapis.com`, `esm.sh`, `fonts.googleapis.com`, `fonts.gstatic.com`), while leaving `img-src https:` (click-to-load remote images) and `connect-src https:` (Google Gemini API calls and preview network requests) plus `'unsafe-inline'` for inline preview code. CSP provides limited defense-in-depth only: because `'unsafe-inline'` and `connect-src https:` remain enabled, CSP alone does not prevent XSS or data exfiltration inside open previews.
+2. Sandboxed HTML, SVG, Canvas, and JavaScript execution
+   - Interactive previews run inside an opaque-origin `<iframe sandbox="allow-scripts allow-forms allow-modals">` without `allow-same-origin` or `allow-top-navigation`, isolating DOM and storage access from the main Syntax shell.
+   - Standalone JavaScript snippets run inside a Blob Web Worker inside an isolated `sandbox="allow-scripts"` iframe (terminated after 5,000 ms via `worker.terminate()`) by wrapping code between static prefix and suffix strings without `eval` or `new Function`, keeping the UI thread responsive under CSP without `'unsafe-eval'`.
+   - CSP allowlist and trade-off: the `<meta http-equiv="Content-Security-Policy">` tag restricts `script-src`, `style-src`, and `font-src` to explicit CDN origins (`cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `cdn.tailwindcss.com`, `code.jquery.com`, `ajax.googleapis.com`, `esm.sh`, `fonts.googleapis.com`, `fonts.gstatic.com`), while keeping `img-src https:` (click-to-load remote images), `connect-src https:` (Gemini requests and preview fetches), and `'unsafe-inline'` for inline preview snippets. CSP is a limited defense-in-depth boundary here and does not alone prevent XSS or data exfiltration inside open previews.
 
-3. **External images and exports**
-   - External HTTP(S) image links in assistant replies require an explicit **Load external image** click before fetching.
-   - HTML print/PDF exports strip external font `@import` calls and omit remote image URLs so offline/printed archives do not trigger unexpected external requests.
+3. External images and conversation exports
+   - External HTTP(S) image links in assistant messages require an explicit Load external image click before fetching.
+   - Print and PDF exports strip external font `@import` rules and omit remote image URLs so exported documents do not trigger unexpected external requests.

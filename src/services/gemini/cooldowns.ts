@@ -7,6 +7,7 @@ interface CooldownEntry {
   until: number;
   hits: number;
   ptDay: string;
+  isDaily?: boolean;
 }
 
 type CooldownMap = Record<string, CooldownEntry>;
@@ -44,11 +45,14 @@ export function recordModelCooldown(
 
   const hits = shouldEscalate ? existing.hits + 1 : 1;
   const durationIndex = Math.min(hits - 1, COOLDOWN_DURATIONS_MS.length - 1);
+  const isDaily = Boolean(
+    options?.isDaily || (existing && existing.ptDay === ptDay && existing.isDaily)
+  );
   // Daily RPD exhaustion sleeps until ptDay rolls over at midnight PT (up to 24h guard).
-  const durationMs = options?.isDaily ? 24 * 60 * 60_000 : COOLDOWN_DURATIONS_MS[durationIndex];
+  const durationMs = isDaily ? 24 * 60 * 60_000 : COOLDOWN_DURATIONS_MS[durationIndex];
   const until = now + durationMs;
 
-  map[modelId] = { until, hits, ptDay };
+  map[modelId] = { until, hits, ptDay, isDaily };
   writeCooldownMap(map);
   return until;
 }
@@ -66,6 +70,13 @@ export function hasQuotaHitToday(modelId: string, now: number = Date.now()): boo
   const entry = map[modelId];
   if (!entry) return false;
   return entry.ptDay === getPacificDateKey(now) && entry.hits > 0;
+}
+
+export function hasDailyQuotaHitToday(modelId: string, now: number = Date.now()): boolean {
+  const map = readCooldownMap();
+  const entry = map[modelId];
+  if (!entry) return false;
+  return entry.ptDay === getPacificDateKey(now) && Boolean(entry.isDaily);
 }
 
 export function clearAllModelCooldowns(): void {

@@ -4,7 +4,7 @@ import {
   GeminiError,
   getCachedAvailableModels,
   getPreferredActiveModel,
-  hasQuotaHitToday,
+  hasDailyQuotaHitToday,
   isModelInCooldown,
   syncLiveModelsWithGoogle,
 } from '../services/geminiApi';
@@ -45,6 +45,8 @@ export function useModelSync({
       : null
   );
   const activeSyncIdRef = useRef(0);
+  const isSyncInFlightRef = useRef(false);
+  const lastSyncCompletedAtRef = useRef(0);
   const addToastRef = useRef(addToast);
   const setAndPersistSettingsRef = useRef(setAndPersistSettings);
 
@@ -64,8 +66,13 @@ export function useModelSync({
     const currentKey = settingsRef.current.apiKey?.trim();
     if (!currentKey) {
       activeSyncIdRef.current += 1;
+      isSyncInFlightRef.current = false;
       setSyncError(null);
       setIsSyncingModels(false);
+      return;
+    }
+
+    if (isSyncInFlightRef.current) {
       return;
     }
 
@@ -82,6 +89,7 @@ export function useModelSync({
       return;
     }
 
+    isSyncInFlightRef.current = true;
     setIsOnline(true);
     setSyncError(null);
     setIsSyncingModels(true);
@@ -105,7 +113,9 @@ export function useModelSync({
           Boolean(
             currentInList && !currentInList.unverified && !isModelInCooldown(currentInList.id)
           ) &&
-          Boolean(preferredId && preferredId !== currentSelected && hasQuotaHitToday(preferredId));
+          Boolean(
+            preferredId && preferredId !== currentSelected && hasDailyQuotaHitToday(preferredId)
+          );
 
         const resolvedId = keepHealthyFailoverModel
           ? currentSelected
@@ -153,6 +163,8 @@ export function useModelSync({
         );
       });
 
+      const preferredId = getPreferredActiveModel(sync.updatedModels);
+
       if (
         topWasReleased &&
         newTopModel.id !== currentSelected &&
@@ -165,7 +177,6 @@ export function useModelSync({
           `Automatically updated active model to ${newTopModel.name}.`
         );
       } else if (sync.fallbackModelNeeded) {
-        const preferredId = getPreferredActiveModel(sync.updatedModels);
         const fallback =
           sync.updatedModels.find((m) => m.id === preferredId) || sync.fallbackModelNeeded;
         const wasDiscontinued = sync.deletedModelsDetected.some((m) => m.id === currentSelected);
@@ -209,6 +220,8 @@ export function useModelSync({
       }
     } finally {
       if (activeSyncIdRef.current === syncId) {
+        isSyncInFlightRef.current = false;
+        lastSyncCompletedAtRef.current = Date.now();
         setLastFinishedSyncKey(currentKey);
         setIsSyncingModels(false);
       }
@@ -217,6 +230,8 @@ export function useModelSync({
 
   useEffect(() => {
     hasSyncedLiveOnceRef.current = false;
+    isSyncInFlightRef.current = false;
+    lastSyncCompletedAtRef.current = 0;
     if (!apiKey || !apiKey.trim()) {
       activeSyncIdRef.current += 1;
       setSyncError(null);
@@ -229,9 +244,12 @@ export function useModelSync({
 
     const interval = setInterval(() => {
       void runLiveSync();
-    }, 90000);
+    }, 5 * 60_000);
 
     const handleFocus = () => {
+      if (Date.now() - lastSyncCompletedAtRef.current < 2 * 60_000) {
+        return;
+      }
       void runLiveSync();
     };
     const handleOnline = () => {
@@ -263,12 +281,18 @@ export function useModelSync({
     };
   }, [apiKey, runLiveSync, settingsRef]);
 
+  const refreshModels = useCallback(() => {
+    hasSyncedLiveOnceRef.current = false;
+    void runLiveSync();
+  }, [runLiveSync]);
+
   const trimmedApiKey = apiKey?.trim() || '';
 
   return {
     availableModels,
     setAvailableModels,
     availableModelsRef,
+    refreshModels,
     isSyncingModels:
       Boolean(trimmedApiKey) &&
       isOnline &&

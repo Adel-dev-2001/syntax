@@ -60,8 +60,11 @@ export interface GeminiRequestContent {
 export interface GeminiRequestBody {
   contents: GeminiRequestContent[];
   generationConfig: {
-    temperature: number;
+    temperature?: number;
     maxOutputTokens: number;
+    thinkingConfig?: {
+      thinkingLevel?: string;
+    };
   };
   systemInstruction?: {
     parts: Array<{ text: string }>;
@@ -74,7 +77,7 @@ export interface ParsedModelVersion {
   patch: number;
 }
 
-export type ProbeStatus = 'ok' | 'rate_limited' | 'zero_quota' | 'dead' | 'unknown';
+export type ProbeStatus = 'ok' | 'rate_limited' | 'overloaded' | 'zero_quota' | 'dead' | 'unknown';
 
 export interface LiveModelSyncResult {
   hasChanges: boolean;

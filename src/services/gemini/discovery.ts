@@ -1,11 +1,17 @@
 import { GeminiModelInfo } from '../../types/chat';
 import { geminiFetch } from './client';
-import { MAX_MODEL_LIST_PAGES, REQUEST_TIMEOUT_MS, SEED_MODELS } from './config';
+import {
+  MAX_MODEL_LIST_PAGES,
+  REQUEST_TIMEOUT_MS,
+  SEED_MODELS,
+  VERIFIED_CACHE_TTL_MS,
+} from './config';
 import { isModelInCooldown } from './cooldowns';
 import { classifyHttpError, GeminiError } from './errors';
 import { computeKeyFingerprint } from './keyFingerprint';
 import { isEligibleModel, isLatestAliasId, rankModels } from './modelCatalog';
 import { verifyCandidatesLazy } from './probe';
+import { getPacificDateKey } from './time';
 import {
   GeminiConnectionResult,
   GoogleErrorPayload,
@@ -17,6 +23,7 @@ import { safeStorage } from '../safeStorage';
 import { STORAGE_KEYS } from '../storageKeys';
 
 export const DISCOVERED_MODELS_KEY = STORAGE_KEYS.LIVE_MODELS;
+const inFlightFetches = new Map<string, Promise<LiveFetchResult>>();
 
 export function clearVerifiedModelsCache(): void {
   safeStorage.remove(STORAGE_KEYS.LIVE_MODELS, 'local');
@@ -100,15 +107,10 @@ export interface LiveFetchResult {
   unverified: boolean;
 }
 
-export async function fetchLiveAvailableModels(
-  apiKey: string,
-  forceRefresh: boolean = false
+async function runFetchLiveAvailableModels(
+  trimmedKey: string,
+  forceRefresh: boolean
 ): Promise<LiveFetchResult> {
-  const trimmedKey = apiKey.trim();
-  if (!trimmedKey) {
-    return { models: SEED_MODELS, unverified: true };
-  }
-
   const catalog = await listRemoteModels(trimmedKey);
   const ranked = rankModels(catalog.models || []);
   if (ranked.length === 0) {
@@ -116,19 +118,29 @@ export async function fetchLiveAvailableModels(
   }
 
   const fingerprint = await computeKeyFingerprint(trimmedKey);
-  const signature = fingerprint ? `v2:${fingerprint}:${ranked.map((m) => m.id).join(',')}` : '';
+  const ptDay = getPacificDateKey();
+  const signature = fingerprint
+    ? `v3:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    : '';
 
   if (!forceRefresh && signature) {
-    const storedSig = safeStorage.get(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
+    const storedSigRaw = safeStorage.get(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
     const cachedRaw = safeStorage.get(STORAGE_KEYS.LIVE_MODELS, 'local');
-    if (storedSig === signature && cachedRaw) {
+    if (storedSigRaw && cachedRaw) {
       try {
-        const parsed = JSON.parse(cachedRaw) as GeminiModelInfo[];
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed.some((m) => !m.unverified)) {
-          return { models: parsed, unverified: false };
+        const meta = JSON.parse(storedSigRaw) as { sig?: string; verifiedAt?: number };
+        const isFresh =
+          meta?.sig === signature &&
+          typeof meta.verifiedAt === 'number' &&
+          Date.now() - meta.verifiedAt < VERIFIED_CACHE_TTL_MS;
+        if (isFresh) {
+          const parsed = JSON.parse(cachedRaw) as GeminiModelInfo[];
+          if (Array.isArray(parsed) && parsed.length > 0 && parsed.some((m) => !m.unverified)) {
+            return { models: parsed, unverified: false };
+          }
         }
       } catch {
-        // Proceed to fresh verification if cached JSON is unreadable.
+        // Proceed to fresh verification if cached metadata/JSON is unreadable or from an older format.
       }
     }
   }
@@ -137,7 +149,11 @@ export async function fetchLiveAvailableModels(
   if (verifiedResult.verified) {
     safeStorage.set(STORAGE_KEYS.LIVE_MODELS, JSON.stringify(verifiedResult.models), 'local');
     if (signature) {
-      safeStorage.set(STORAGE_KEYS.VERIFIED_MODELS_SIG, signature, 'local');
+      safeStorage.set(
+        STORAGE_KEYS.VERIFIED_MODELS_SIG,
+        JSON.stringify({ sig: signature, verifiedAt: Date.now() }),
+        'local'
+      );
     }
   } else {
     clearVerifiedModelsCache();
@@ -147,6 +163,30 @@ export async function fetchLiveAvailableModels(
     models: verifiedResult.models,
     unverified: !verifiedResult.verified,
   };
+}
+
+export async function fetchLiveAvailableModels(
+  apiKey: string,
+  forceRefresh: boolean = false
+): Promise<LiveFetchResult> {
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    return { models: SEED_MODELS, unverified: true };
+  }
+
+  // Deduplicate concurrent sync/test probes for the same key so focus events never spam Google.
+  const existing = inFlightFetches.get(trimmedKey);
+  if (existing && !forceRefresh) {
+    return existing;
+  }
+
+  const request = runFetchLiveAvailableModels(trimmedKey, forceRefresh).finally(() => {
+    if (inFlightFetches.get(trimmedKey) === request) {
+      inFlightFetches.delete(trimmedKey);
+    }
+  });
+  inFlightFetches.set(trimmedKey, request);
+  return request;
 }
 
 export async function syncLiveModelsWithGoogle(
@@ -204,11 +244,13 @@ export async function testGeminiConnection(apiKey: string): Promise<GeminiConnec
     }
 
     const verifiedCount = result.models.filter((m) => !m.unverified).length;
+    const preferredId = getPreferredActiveModel(result.models);
+    const activeModel = result.models.find((m) => m.id === preferredId) || result.models[0];
     return {
       success: true,
       unverified: false,
       models: result.models,
-      message: `Verified ${verifiedCount} model${verifiedCount === 1 ? '' : 's'}. Active engine: ${result.models[0].name}`,
+      message: `Verified ${verifiedCount} model${verifiedCount === 1 ? '' : 's'}. Active engine: ${activeModel.name}`,
     };
   } catch (err: unknown) {
     if (err instanceof GeminiError) {

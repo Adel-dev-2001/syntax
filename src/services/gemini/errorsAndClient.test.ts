@@ -4,8 +4,9 @@ import { GeminiError, classifyHttpError } from './errors';
 import { verifyCandidatesLazy } from './probe';
 import { orderFailoverModels } from './modelCatalog';
 import { SEED_MODELS } from './config';
-import { recordModelCooldown } from './cooldowns';
-import { fetchLiveAvailableModels } from './discovery';
+import { clearAllModelCooldowns, recordModelCooldown } from './cooldowns';
+import { fetchLiveAvailableModels, getPreferredActiveModel } from './discovery';
+import { readGeminiSseStream } from './stream';
 import { STORAGE_KEYS } from '../storageKeys';
 
 describe('Gemini client header auth, real errors, failover, and lazy verification', () => {
@@ -125,7 +126,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(() => new GeminiError('network', 'Offline')).not.toThrow();
   });
 
-  it('drops zero-quota (limit: 0) models on free keys and promotes 200 OK models strictly ahead of 429 models', async () => {
+  it('drops zero-quota (limit: 0) models on free keys while preserving canonical rank order and selecting the live 200 OK model', async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('gemini-4-argon')) {
         return new Response(
@@ -182,8 +183,13 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     );
 
     expect(verification.verified).toBe(true);
-    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-4-carbon']);
-    expect(verification.models[0].badge).toBe('Newest');
+    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-carbon', 'gemini-4-hydrogen']);
+    expect(verification.models[1].badge).toBe('Newest');
+    // Right now gemini-4-carbon is cooling, so live 200 OK gemini-4-hydrogen is selected immediately.
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
+    // Once cooldown expires, canonical rank order restores gemini-4-carbon automatically.
+    clearAllModelCooldowns();
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-carbon');
   });
 
   it('sets switchedFrom and switchedReason when bypassing a primary model already in cooldown', async () => {
@@ -337,5 +343,341 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       message: 'API key not valid. Please pass a valid API key.',
     });
     expect(invalidKeyError.kind).toBe('invalid_key');
+  });
+
+  it('probes Gemini 4+ models safely without temperature, falls back on 400 thinkingConfig, and probes past 12 limit:0 models', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (url.includes('gemini-4-paid-')) {
+        return new Response(JSON.stringify({ error: { message: 'Quota exceeded, limit: 0' } }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('gemini-4-hydrogen')) {
+        expect(body.generationConfig?.temperature).toBeUndefined();
+        expect(body.generationConfig?.maxOutputTokens).toBe(64);
+        if (body.generationConfig?.thinkingConfig) {
+          return new Response(
+            JSON.stringify({ error: { message: 'Invalid argument: thinkingConfig unsupported' } }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const paidCandidates = Array.from({ length: 15 }, (_, idx) => ({
+      id: `gemini-4-paid-${idx}`,
+      name: `Gemini 4 Paid ${idx}`,
+      description: 'Paid only',
+      badge: 'Pro',
+      maxTokens: 1_048_576,
+      recommendedFor: 'Complex',
+    }));
+
+    const verification = await verifyCandidatesLazy(
+      [
+        ...paidCandidates,
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Gemini 4 Hydrogen',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ],
+      'AIzaFreeProbeBeyond12Key'
+    );
+
+    expect(verification.verified).toBe(true);
+    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen']);
+  });
+
+  it('automatically recovers to a higher-priority model once cooldown clears and omits temperature on Gemini 4+ chat', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Top model',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-2.5-flash',
+          name: 'Gemini 2.5 Flash',
+          description: 'Fallback model',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ])
+    );
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: { parts: [{ text: 'Recovered on Gemini 4 Hydrogen' }] },
+              finishReason: 'STOP',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendGeminiChat({
+      apiKey: 'AIzaRecoveryKey',
+      model: 'gemini-2.5-flash',
+      messages: [{ id: 'u1', role: 'user', content: 'Hello', timestamp: 1000 }],
+      stream: false,
+    });
+
+    expect(res.modelUsed).toBe('gemini-4-hydrogen');
+    expect(res.switchedFrom).toBe('gemini-2.5-flash');
+    expect(res.switchedReason).toBe('recovered');
+
+    const [, reqInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const parsedBody = JSON.parse(String(reqInit.body || '{}'));
+    expect(parsedBody.generationConfig.temperature).toBeUndefined();
+    expect(parsedBody.generationConfig.maxOutputTokens).toBe(16384);
+    expect(parsedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
+    // Live workspace context accurately injects the full verified failover pipeline
+    const sysText = String(parsedBody.systemInstruction?.parts?.[0]?.text || '');
+    expect(sysText).toContain('Gemini 4 Hydrogen (gemini-4-hydrogen)');
+    expect(sysText).toContain('Gemini 2.5 Flash (gemini-2.5-flash)');
+    expect(sysText).toContain('NOT permanently locked to one model');
+  });
+
+  it('re-probes live models when verified cache TTL expires', async () => {
+    let probeCalls = 0;
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('models?pageSize=100')) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              {
+                name: 'models/gemini-4-hydrogen',
+                displayName: 'Gemini 4 Hydrogen',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      probeCalls += 1;
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchLiveAvailableModels('AIzaTtlTestKey', false);
+    expect(probeCalls).toBe(1);
+
+    // Within TTL -> uses cache without re-probing
+    await fetchLiveAvailableModels('AIzaTtlTestKey', false);
+    expect(probeCalls).toBe(1);
+
+    // Age the stored cache metadata past the 4-hour TTL
+    const rawMeta = localStorage.getItem(STORAGE_KEYS.VERIFIED_MODELS_SIG);
+    const meta = JSON.parse(rawMeta || '{}') as { sig: string; verifiedAt: number };
+    localStorage.setItem(
+      STORAGE_KEYS.VERIFIED_MODELS_SIG,
+      JSON.stringify({ ...meta, verifiedAt: Date.now() - (4 * 60 * 60_000 + 60_000) })
+    );
+
+    await fetchLiveAvailableModels('AIzaTtlTestKey', false);
+    expect(probeCalls).toBe(2);
+  });
+
+  it('retries transient 503 high-demand spikes once and preserves still-overloaded top models on cooldown for auto-recovery', async () => {
+    const attempts: Record<string, number> = {};
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('gemini-4-argon')) {
+        return new Response(JSON.stringify({ error: { message: 'Quota exceeded, limit: 0' } }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('gemini-4-hydrogen')) {
+        attempts.hydrogen = (attempts.hydrogen || 0) + 1;
+        return new Response(JSON.stringify({ error: { message: 'High demand (503).' } }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('gemini-3.8-flash')) {
+        attempts.flash38 = (attempts.flash38 || 0) + 1;
+        if (attempts.flash38 === 1) {
+          return new Response(JSON.stringify({ error: { message: 'High demand (503).' } }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const verification = await verifyCandidatesLazy(
+      [
+        {
+          id: 'gemini-4-argon',
+          name: 'Gemini 4 Argon',
+          description: 'Paid only',
+          badge: 'Pro',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Complex',
+        },
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Gen 4 free',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-3.8-flash',
+          name: 'Gemini 3.8 Flash',
+          description: 'Gen 3.8',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-3.6-flash',
+          name: 'Gemini 3.6 Flash',
+          description: 'Gen 3.6',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ],
+      'AIzaOverloadKey'
+    );
+
+    expect(attempts.hydrogen).toBe(2);
+    expect(attempts.flash38).toBe(2);
+    expect(verification.verified).toBe(true);
+    expect(verification.models.map((m) => m.id)).toEqual([
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+    ]);
+    // Immediately activates live 200 OK gemini-3.8-flash while gemini-4-hydrogen cools down from 503
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-3.8-flash');
+    // Once cooldown clears, restores gemini-4-hydrogen automatically
+    clearAllModelCooldowns();
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
+  });
+
+  it('preserves a timed-out top model on cooldown when other models confirm, while staying unverified if all time out', async () => {
+    const abortErr = new DOMException('Aborted', 'AbortError');
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('gemini-4-hydrogen')) {
+        throw abortErr;
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const mixed = await verifyCandidatesLazy(
+      [
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Congested top model',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Fast live backup',
+          badge: 'Lite',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+        },
+      ],
+      'AIzaTimeoutRecoveryKey'
+    );
+
+    expect(mixed.verified).toBe(true);
+    expect(mixed.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+    expect(getPreferredActiveModel(mixed.models)).toBe('gemini-3.5-flash-lite');
+
+    // If ALL models time out, verification must still report unverified
+    const allTimeout = await verifyCandidatesLazy(
+      [
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Offline',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ],
+      'AIzaTimeoutRecoveryKey'
+    );
+    expect(allTimeout.verified).toBe(false);
+  });
+
+  it('aborts a stalled SSE stream that emits no visible tokens within firstTokenTimeoutMs instead of hanging on Thinking', async () => {
+    const encoder = new TextEncoder();
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        // Emit only hidden thought chunks and never emit a visible answer token
+        controller.enqueue(
+          encoder.encode(
+            'data: {"candidates":[{"content":{"parts":[{"text":"internal thought","thought":true}]}}]}\n\n'
+          )
+        );
+      },
+    });
+    const fakeResponse = new Response(stalledStream, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+
+    await expect(
+      readGeminiSseStream(fakeResponse, () => {}, {
+        firstTokenTimeoutMs: 60,
+        idleTimeoutMs: 200,
+      })
+    ).rejects.toMatchObject({
+      name: 'GeminiError',
+      kind: 'network',
+    });
   });
 });

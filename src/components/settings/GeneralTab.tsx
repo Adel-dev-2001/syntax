@@ -120,7 +120,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               rel="noreferrer"
               className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1 text-[11px] font-medium transition-colors"
             >
-              <span>Get free key</span>
+              <span>Get API key</span>
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>

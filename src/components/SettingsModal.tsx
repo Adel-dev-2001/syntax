@@ -20,6 +20,7 @@ interface SettingsModalProps {
   isSyncingModels?: boolean;
   syncError?: ModelSyncError | null;
   onNotify?: AddToastFn;
+  onActiveTabChange?: (tabLabel: string) => void;
 }
 
 /**
@@ -35,6 +36,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isSyncingModels = false,
   syncError = null,
   onNotify,
+  onActiveTabChange,
 }) => {
   const {
     activeTab,
@@ -90,6 +92,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     },
     { id: 'data', label: 'Data controls', sublabel: 'Storage & reset options', icon: Trash2 },
   ];
+
+  const activeTabLabel = tabs.find((t) => t.id === activeTab)?.label;
+
+  React.useEffect(() => {
+    if (isOpen && activeTabLabel && onActiveTabChange) {
+      onActiveTabChange(activeTabLabel);
+    }
+  }, [isOpen, activeTabLabel, onActiveTabChange]);
 
   if (!isOpen) return null;
 

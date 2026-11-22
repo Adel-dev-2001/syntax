@@ -34,7 +34,7 @@ export function useChatNotifications({
         addToast(
           'quota',
           'Google AI quota exceeded',
-          'All free-tier models reached their rate limit (429). Limits recover every minute (RPM) and daily at midnight Pacific Time (PT).'
+          'All available models for your API key reached their rate limit (429). Limits recover every minute (RPM) and daily at midnight Pacific Time (PT).'
         );
       } else if (response.isSafetyBlocked) {
         addToast(

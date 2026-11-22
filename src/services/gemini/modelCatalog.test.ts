@@ -102,14 +102,14 @@ describe('modelCatalog eligibility, parsing, and ranking', () => {
       rankedIds.indexOf('gemini-2.9-flash')
     );
 
-    // Tier priority within same version: flash < flash-lite < pro < unknown
+    // Tier priority within same version: pro < flash < flash-lite < unknown
+    expect(rankedIds.indexOf('gemini-4-pro')).toBeLessThan(rankedIds.indexOf('gemini-4-flash'));
     expect(rankedIds.indexOf('gemini-4-flash')).toBeLessThan(
       rankedIds.indexOf('gemini-4-flash-lite')
     );
     expect(rankedIds.indexOf('gemini-4-flash-lite')).toBeLessThan(
-      rankedIds.indexOf('gemini-4-pro')
+      rankedIds.indexOf('gemini-4-spark')
     );
-    expect(rankedIds.indexOf('gemini-4-pro')).toBeLessThan(rankedIds.indexOf('gemini-4-spark'));
 
     // -latest and unversioned date snapshots never precede versioned models
     expect(rankedIds.indexOf('gemini-2.5-flash')).toBeLessThan(

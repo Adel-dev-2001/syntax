@@ -24,6 +24,7 @@ import { useSessions } from './hooks/useSessions';
 import { useModelSync } from './hooks/useModelSync';
 import { useQuotaResetMonitor } from './hooks/useQuotaResetMonitor';
 import { useChatStream } from './hooks/useChatStream';
+import { buildDocumentTitle } from './utils/documentTitle';
 import { ArrowDown, Sparkles } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
     activeSessionId,
     setActiveSessionId,
     activeSessionIdRef,
+    activeSession,
     displayMessages,
     sidebarOpen,
     persistSessions,
@@ -55,6 +57,7 @@ export const App: React.FC = () => {
     availableModels,
     setAvailableModels,
     availableModelsRef,
+    refreshModels,
     isSyncingModels,
     isOnline,
     syncError,
@@ -71,9 +74,11 @@ export const App: React.FC = () => {
     settingsRef,
     setAndPersistSettings,
     addToast,
+    onDailyReset: refreshModels,
   });
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTabLabel, setSettingsTabLabel] = useState('General & API');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [sessionToDeleteModal, setSessionToDeleteModal] = useState<ChatSession | null>(null);
   const [sessionToRename, setSessionToRename] = useState<ChatSession | null>(null);
@@ -105,8 +110,24 @@ export const App: React.FC = () => {
   });
 
   useEffect(() => {
-    document.title = 'Syntax';
-  }, []);
+    document.title = buildDocumentTitle({
+      settingsOpen,
+      settingsTabLabel,
+      isRenamingChat: Boolean(sessionToRename),
+      isDeletingChat: Boolean(sessionToDeleteModal),
+      isViewingImage: Boolean(lightboxImage),
+      activeSessionTitle: activeSession?.title,
+      hasActiveMessages: Boolean(activeSession && displayMessages.length > 0),
+    });
+  }, [
+    settingsOpen,
+    settingsTabLabel,
+    sessionToRename,
+    sessionToDeleteModal,
+    lightboxImage,
+    activeSession,
+    displayMessages.length,
+  ]);
 
   const isCurrentChatThinking = Boolean(activeSessionId && thinkingSessionIds[activeSessionId]);
   const isCurrentChatLoading = Boolean(
@@ -161,6 +182,7 @@ export const App: React.FC = () => {
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
         onDeleteSession={handleDeleteSession}
+        onRequestDeleteSession={setSessionToDeleteModal}
         onRenameSession={handleRenameSessionById}
         onExportPdf={async (session) => {
           addToast('info', 'Exporting PDF', 'Formatting and generating PDF document...');
@@ -262,6 +284,7 @@ export const App: React.FC = () => {
       <SettingsModal
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onActiveTabChange={setSettingsTabLabel}
         settings={settings}
         availableModels={availableModels}
         isSyncingModels={isSyncingModels}

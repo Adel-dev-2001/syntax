@@ -2,6 +2,7 @@ import { MutableRefObject, SetStateAction, useEffect, useRef } from 'react';
 import { AppSettings, GeminiModelInfo } from '../types/chat';
 import {
   clearAllModelCooldowns,
+  clearVerifiedModelsCache,
   getPacificDateKey,
   isModelInCooldown,
 } from '../services/geminiApi';
@@ -15,11 +16,12 @@ interface UseQuotaResetMonitorParams {
   settingsRef: MutableRefObject<AppSettings>;
   setAndPersistSettings: (action: SetStateAction<AppSettings>) => void;
   addToast: AddToastFn;
+  onDailyReset?: () => void;
 }
 
 /**
- * Monitors Pacific Time (America/Los_Angeles) day rollover so free-tier cooldowns
- * reset automatically when Google RPD quotas refresh at midnight Pacific Time (PT).
+ * Monitors Pacific Time (America/Los_Angeles) day rollover so cooldowns and
+ * cached model probes refresh automatically when Google daily quotas reset at midnight PT.
  */
 export function useQuotaResetMonitor({
   apiKey,
@@ -27,6 +29,7 @@ export function useQuotaResetMonitor({
   settingsRef,
   setAndPersistSettings,
   addToast,
+  onDailyReset,
 }: UseQuotaResetMonitorParams) {
   const lastPtDayRef = useRef<string>(getPacificDateKey());
 
@@ -50,6 +53,7 @@ export function useQuotaResetMonitor({
             Boolean(topModel && isModelInCooldown(topModel.id));
 
           clearAllModelCooldowns();
+          clearVerifiedModelsCache();
           safeStorage.set(STORAGE_KEYS.LAST_PT_DAY, currentPtDay, 'local');
           lastPtDayRef.current = currentPtDay;
 
@@ -60,6 +64,9 @@ export function useQuotaResetMonitor({
               'Daily quota reset (new day)',
               `Google daily limits reset at midnight Pacific Time (PT). Restored ${topModel.name}.`
             );
+          }
+          if (hasApiKey) {
+            onDailyReset?.();
           }
           return;
         }
@@ -72,6 +79,7 @@ export function useQuotaResetMonitor({
         lastPtDayRef.current = currentPtDay;
         safeStorage.set(STORAGE_KEYS.LAST_PT_DAY, currentPtDay, 'local');
         clearAllModelCooldowns();
+        clearVerifiedModelsCache();
 
         if (hasApiKey) {
           const topModel = availableModelsRef.current[0];
@@ -81,8 +89,9 @@ export function useQuotaResetMonitor({
           addToast(
             'success',
             'Daily quota reset (new day)',
-            `Google free-tier daily quota reset for the new day (midnight Pacific Time (PT)). Active model set to ${topModel?.name || 'latest model'}.`
+            `Google daily quota reset for the new day (midnight Pacific Time (PT)). Active model set to ${topModel?.name || 'latest model'}.`
           );
+          onDailyReset?.();
         }
       }
     };
@@ -97,5 +106,5 @@ export function useQuotaResetMonitor({
       clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [apiKey, addToast, availableModelsRef, setAndPersistSettings, settingsRef]);
+  }, [apiKey, addToast, availableModelsRef, onDailyReset, setAndPersistSettings, settingsRef]);
 }

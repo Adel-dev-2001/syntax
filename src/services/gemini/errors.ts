@@ -40,12 +40,19 @@ export function isDailyQuotaErrorMessage(payload?: GoogleErrorPayload): boolean 
   const serialized = `${payload.message || ''} ${
     payload.details ? JSON.stringify(payload.details) : ''
   }`;
-  return /RequestsPerDay|PerDay|daily[_\s-]*quota|requests[_\s-]*per[_\s-]*day/i.test(serialized);
+  return /RequestsPerDay|PerDay|per_day|daily[_\s-]*quota|requests[_\s-]*per[_\s-]*day|\brpd\b/i.test(
+    serialized
+  );
 }
 
 export function isModelUnavailableMessage(status: number, message: string): boolean {
   if (status === 404) return true;
-  if (status === 400 && /not found|not supported|deprecated|invalid argument/i.test(message)) {
+  if (
+    status === 400 &&
+    /model[^\n]*not found|not supported for generateContent|deprecated|retired|decommissioned/i.test(
+      message
+    )
+  ) {
     return true;
   }
   return /no longer available|does not exist|not supported for generateContent/i.test(message);
@@ -77,7 +84,7 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
   if (status === 429 || isQuotaErrorMessage(detail)) {
     return new GeminiError(
       'quota',
-      'Rate limit reached across free-tier models. Wait a minute or retry after midnight Pacific Time (PT).',
+      'Rate limit reached across available models. Wait a minute or retry after midnight Pacific Time (PT).',
       status
     );
   }

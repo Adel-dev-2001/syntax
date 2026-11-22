@@ -12,7 +12,12 @@ export type {
 } from './gemini/types';
 export { GeminiError } from './gemini/errors';
 export { getPacificDateKey } from './gemini/time';
-export { isModelInCooldown, hasQuotaHitToday, clearAllModelCooldowns } from './gemini/cooldowns';
+export {
+  isModelInCooldown,
+  hasQuotaHitToday,
+  hasDailyQuotaHitToday,
+  clearAllModelCooldowns,
+} from './gemini/cooldowns';
 export {
   parseModelVersion,
   isEligibleModel,

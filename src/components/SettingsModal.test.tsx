@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { SettingsModal } from './SettingsModal';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import { DEFAULT_REMEMBER_API_KEY, STORAGE_KEYS } from '../services/storageKeys';
+import * as geminiApi from '../services/geminiApi';
 
 describe('SettingsModal honesty, key persistence default, and safe reset controls', () => {
   beforeEach(() => {
@@ -311,5 +313,56 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
     expect(screen.getByText(/User background profile/i)).toBeInTheDocument();
     expect(screen.queryByText(/Assistant persona/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Russian/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps the Connected status and success message visible after Test key saves an updated key', async () => {
+    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection').mockResolvedValue({
+      success: true,
+      unverified: false,
+      message: 'Verified 2 models. Active engine: Gemini 4 Hydrogen',
+      models: [
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          badge: 'Newest',
+          description: 'Gemini 4 Hydrogen',
+          maxTokens: 1048576,
+          recommendedFor: 'General development',
+          unverified: false,
+        },
+      ],
+    });
+
+    function StatefulSettingsWrapper() {
+      const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+      return (
+        <SettingsModal
+          isOpen={true}
+          onClose={() => {}}
+          onSave={(next) => setSettings(next)}
+          onClearConversations={() => {}}
+          settings={settings}
+          availableModels={[]}
+        />
+      );
+    }
+
+    try {
+      render(<StatefulSettingsWrapper />);
+
+      fireEvent.change(screen.getByPlaceholderText('AIzaSy...'), {
+        target: { value: 'AIzaValidKeyForSuccessBanner' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Test key/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Verified 2 models. Active engine: Gemini 4 Hydrogen')
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByRole('button', { name: /Connected/i })).toBeInTheDocument();
+    } finally {
+      testSpy.mockRestore();
+    }
   });
 });

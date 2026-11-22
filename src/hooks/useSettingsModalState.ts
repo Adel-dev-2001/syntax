@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   clearAllModelCooldowns,
   clearVerifiedModelsCache,
   getCachedAvailableModels,
+  getPreferredActiveModel,
   testGeminiConnection,
 } from '../services/geminiApi';
 import { DEFAULT_REMEMBER_API_KEY } from '../services/storageKeys';
@@ -46,6 +47,7 @@ export function useSettingsModalState({
   const [editingMemoryText, setEditingMemoryText] = useState('');
   const [showKeyPassword, setShowKeyPassword] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (availableModels && availableModels.length > 0) {
@@ -55,32 +57,48 @@ export function useSettingsModalState({
 
   useEffect(() => {
     if (!isOpen) {
+      wasOpenRef.current = false;
       setConfirmDialog(null);
       setActiveTab('general');
       return;
     }
 
-    setConfirmDialog(null);
     const currentList =
       availableModels && availableModels.length > 0 ? availableModels : getCachedAvailableModels();
     setModelList(currentList);
 
-    const targetModel =
-      settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
-        ? settings.selectedModel
-        : currentList[0]?.id || 'gemini-2.5-flash';
+    // Only reset temporary form & probe status when opening the modal.
+    // Saving a verified key via Test key updates `settings` while open and must not wipe the success banner.
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setConfirmDialog(null);
 
-    setFormData({
-      ...settings,
-      theme: settings.theme || 'light',
-      rememberApiKey: settings.rememberApiKey ?? DEFAULT_REMEMBER_API_KEY,
-      selectedModel: targetModel,
-      memoryItems: settings.memoryItems || [],
-    });
-    setTestStatus('idle');
-    setTestMessage('');
-    setProbeReturnedUnverified(false);
-    setEditingMemoryId(null);
+      const targetModel =
+        settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
+          ? settings.selectedModel
+          : getPreferredActiveModel(currentList);
+
+      setFormData({
+        ...settings,
+        theme: settings.theme || 'light',
+        rememberApiKey: settings.rememberApiKey ?? DEFAULT_REMEMBER_API_KEY,
+        selectedModel: targetModel,
+        memoryItems: settings.memoryItems || [],
+      });
+      setTestStatus('idle');
+      setTestMessage('');
+      setProbeReturnedUnverified(false);
+      setEditingMemoryId(null);
+      return;
+    }
+
+    if (settings.selectedModel) {
+      setFormData((prev) =>
+        prev.selectedModel === settings.selectedModel
+          ? prev
+          : { ...prev, selectedModel: settings.selectedModel }
+      );
+    }
   }, [settings, isOpen, availableModels]);
 
   useEffect(() => {
@@ -141,7 +159,9 @@ export function useSettingsModalState({
 
       if (result.success) {
         const updatedSelectedModel =
-          result.models && result.models.length > 0 ? result.models[0].id : formData.selectedModel;
+          result.models && result.models.length > 0
+            ? getPreferredActiveModel(result.models)
+            : formData.selectedModel;
         setProbeReturnedUnverified(false);
         setTestStatus('success');
         setTestMessage(result.message);

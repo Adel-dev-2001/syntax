@@ -2,8 +2,10 @@ import { GeminiModelInfo } from '../../types/chat';
 import { geminiFetch } from './client';
 import {
   PROBE_CONCURRENCY,
+  PROBE_OVERLOAD_RETRY_DELAY_MS,
   PROBE_TIMEOUT_MS,
   SEED_MODELS,
+  VERIFICATION_LIVE_TARGET,
   VERIFICATION_MAX_PROBES,
   VERIFICATION_TARGET_COUNT,
 } from './config';
@@ -16,7 +18,7 @@ import {
   isQuotaErrorMessage,
   isZeroQuotaMessage,
 } from './errors';
-import { applyVerifiedFirstBadge } from './modelCatalog';
+import { applyVerifiedFirstBadge, parseModelVersion } from './modelCatalog';
 import { GoogleErrorPayload, ProbeStatus } from './types';
 
 export interface CandidateProbeOutcome {
@@ -29,24 +31,65 @@ export interface LazyVerificationResult {
   models: GeminiModelInfo[];
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function buildProbeRequestBody(modelId: string, useLowThinkingLevel: boolean): string {
+  const parsed = parseModelVersion(modelId);
+  const supportsThinkingLevel = parsed !== null && parsed.major >= 3;
+  const generationConfig: Record<string, unknown> = {
+    maxOutputTokens: 64,
+  };
+
+  if (supportsThinkingLevel && useLowThinkingLevel) {
+    generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+  }
+
+  return JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: 'Reply with ok.' }] }],
+    generationConfig,
+  });
+}
+
+async function sendProbeRequest(
+  modelId: string,
+  apiKey: string,
+  useLowThinkingLevel: boolean
+): Promise<Response> {
+  return geminiFetch(
+    `models/${encodeURIComponent(modelId)}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: buildProbeRequestBody(modelId, useLowThinkingLevel),
+    },
+    apiKey,
+    PROBE_TIMEOUT_MS
+  );
+}
+
 export async function probeSingleCandidate(
   model: GeminiModelInfo,
   apiKey: string
 ): Promise<CandidateProbeOutcome> {
+  const parsed = parseModelVersion(model.id);
+  let useThinkingConfig = parsed !== null && parsed.major >= 3;
+
   try {
-    const response = await geminiFetch(
-      `models/${encodeURIComponent(model.id)}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
-          generationConfig: { maxOutputTokens: 1, temperature: 0 },
-        }),
-      },
-      apiKey,
-      PROBE_TIMEOUT_MS
-    );
+    let response = await sendProbeRequest(model.id, apiKey, useThinkingConfig);
+
+    // If a model rejects thinkingConfig with HTTP 400, retry once with a minimal payload.
+    if (response.status === 400 && useThinkingConfig) {
+      useThinkingConfig = false;
+      response = await sendProbeRequest(model.id, apiKey, false);
+    }
+
+    // Retry once after a brief delay on transient Google 503 high-demand spikes.
+    if (response.status === 503) {
+      await sleep(PROBE_OVERLOAD_RETRY_DELAY_MS);
+      response = await sendProbeRequest(model.id, apiKey, useThinkingConfig);
+    }
 
     if (response.ok) {
       return { model, status: 'ok' };
@@ -76,15 +119,24 @@ export async function probeSingleCandidate(
       return { model, status: 'rate_limited' };
     }
 
+    if (response.status === 503) {
+      return { model, status: 'overloaded' };
+    }
+
     if (response.status === 403 || isModelUnavailableMessage(response.status, detail)) {
       return { model, status: 'dead' };
     }
 
-    // 5xx or unexpected status remains unverified rather than falsely marked rate_limited.
+    // Other unexpected statuses remain unverified rather than falsely marked rate_limited.
     return { model, status: 'unknown' };
   } catch (err: unknown) {
     if (err instanceof GeminiError && err.kind === 'invalid_key') {
       throw err;
+    }
+    // A per-model probe timeout (after passing auth/quota fast-fail) indicates temporary
+    // inference congestion rather than a dead or zero-quota model.
+    if (err instanceof GeminiError && /timed out/i.test(err.message)) {
+      return { model, status: 'overloaded' };
     }
     return { model, status: 'unknown' };
   }
@@ -95,13 +147,12 @@ export async function verifyCandidatesLazy(
   apiKey: string
 ): Promise<LazyVerificationResult> {
   const probePool = candidates.slice(0, VERIFICATION_MAX_PROBES);
-  const okModels: GeminiModelInfo[] = [];
-  const rateLimitedModels: GeminiModelInfo[] = [];
-  const unknownModels: GeminiModelInfo[] = [];
+  const rankedOutcomes: CandidateProbeOutcome[] = [];
   const okIds = new Set<string>();
+  let confirmedCount = 0;
 
   for (let i = 0; i < probePool.length; i += PROBE_CONCURRENCY) {
-    if (okModels.length >= VERIFICATION_TARGET_COUNT) {
+    if (okIds.size >= VERIFICATION_LIVE_TARGET) {
       break;
     }
 
@@ -111,28 +162,41 @@ export async function verifyCandidatesLazy(
     );
 
     for (const outcome of outcomes) {
+      rankedOutcomes.push(outcome);
       if (outcome.status === 'ok') {
         okIds.add(outcome.model.id);
-        okModels.push({ ...outcome.model, unverified: false });
+        confirmedCount += 1;
       } else if (outcome.status === 'rate_limited') {
-        rateLimitedModels.push({ ...outcome.model, unverified: false });
-      } else if (outcome.status === 'unknown') {
-        unknownModels.push({ ...outcome.model, unverified: true });
+        confirmedCount += 1;
       }
-      // 'zero_quota' and 'dead' are excluded from this key's usable model list.
     }
   }
 
-  const usableModels = [...okModels, ...rateLimitedModels];
-  if (usableModels.length === 0) {
-    // Nothing verified cleanly: surface stale seed list flagged unverified rather than claiming verified.
+  if (confirmedCount === 0) {
+    // Nothing verified cleanly (e.g., all 503 or network failure): surface seed list flagged unverified.
     return {
       verified: false,
       models: SEED_MODELS.map((m) => ({ ...m, unverified: true })),
     };
   }
 
-  // Always promote live 200 OK models strictly ahead of rate-limited or unknown ones.
+  // Keep ok, rate_limited, and temporarily 503-overloaded models in canonical rank order.
+  // Models returning 503 passed quota checks (unlike 429 limit: 0) and receive a short cooldown
+  // so chat uses a live 200 OK model right now and automatically recovers once high demand clears.
+  const usableModels: GeminiModelInfo[] = [];
+  const unknownModels: GeminiModelInfo[] = [];
+
+  for (const outcome of rankedOutcomes) {
+    if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
+      usableModels.push({ ...outcome.model, unverified: false });
+    } else if (outcome.status === 'overloaded') {
+      recordModelCooldown(outcome.model.id);
+      usableModels.push({ ...outcome.model, unverified: false });
+    } else if (outcome.status === 'unknown') {
+      unknownModels.push({ ...outcome.model, unverified: true });
+    }
+  }
+
   const combined = [...usableModels, ...unknownModels].slice(0, VERIFICATION_TARGET_COUNT);
   return {
     verified: true,

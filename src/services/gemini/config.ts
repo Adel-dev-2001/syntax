@@ -4,19 +4,24 @@ export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GEMINI_API_VERSION = 'v1beta';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const PROBE_TIMEOUT_MS = 8_000;
-export const CHAT_TIMEOUT_MS = 45_000;
+export const PROBE_TIMEOUT_MS = 15_000;
+export const PROBE_OVERLOAD_RETRY_DELAY_MS = 350;
+export const CHAT_TIMEOUT_MS = 20_000;
+export const STREAM_FIRST_TOKEN_TIMEOUT_MS = 22_000;
+export const STREAM_IDLE_TIMEOUT_MS = 25_000;
 export const MAX_MODEL_LIST_PAGES = 5;
 
-export const VERIFICATION_TARGET_COUNT = 6;
-export const VERIFICATION_MAX_PROBES = 12;
-export const PROBE_CONCURRENCY = 2;
+export const VERIFICATION_TARGET_COUNT = 8;
+export const VERIFICATION_LIVE_TARGET = 4;
+export const VERIFICATION_MAX_PROBES = 36;
+export const PROBE_CONCURRENCY = 3;
+export const VERIFIED_CACHE_TTL_MS = 4 * 60 * 60_000;
 
 export const COOLDOWN_DURATIONS_MS = [65_000, 5 * 60_000, 20 * 60_000] as const;
 
-// Include 'pro' ranked below 'flash' and 'flash-lite' for the same version.
-// Remove 'pro' from this array (single-line change) to exclude Pro models from discovery.
-export const TIER_PRIORITY = ['flash', 'flash-lite', 'pro'] as const;
+// Rank highest-capability tiers first within the same version so paid keys get Pro models
+// automatically while free keys skip zero-quota (limit: 0) tiers and land on the highest free model.
+export const TIER_PRIORITY = ['pro', 'flash', 'flash-lite'] as const;
 
 export const ALLOWED_FAMILY_PREFIXES = ['gemini-'] as const;
 

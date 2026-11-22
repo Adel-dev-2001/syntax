@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertCircle, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
-import { isModelInCooldown } from '../../services/geminiApi';
+import { hasDailyQuotaHitToday, isModelInCooldown } from '../../services/geminiApi';
 import { AppSettings, GeminiModelInfo, ModelSyncError } from '../../types/chat';
 
 interface ModelRoutingCardProps {
@@ -71,17 +71,17 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
 
   return (
     <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
             Automatic model routing
           </span>
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Selects a verified free-tier model with failover when quota limits hit
+            Selects the highest verified model for your key (free or paid) with failover
           </span>
         </div>
         {showModelStatus && (
-          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20">
+          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 whitespace-nowrap flex-shrink-0">
             Auto-select
           </span>
         )}
@@ -206,7 +206,15 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {modelList.map((m, idx) => {
                   const isCurrent = m.id === (formData.selectedModel || modelList[0].id);
-                  const cooling = isModelInCooldown(m.id);
+                  const dailyExhausted = hasDailyQuotaHitToday(m.id);
+                  const cooling = dailyExhausted || isModelInCooldown(m.id);
+                  const statusLabel = dailyExhausted
+                    ? 'Daily limit reached — resets at midnight PT'
+                    : cooling
+                      ? 'Temporary cooldown'
+                      : isCurrent
+                        ? 'Active'
+                        : 'Standby';
                   return (
                     <span
                       key={m.id}
@@ -217,11 +225,15 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                             : 'bg-white dark:bg-[#121216] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10'
                       }`}
-                      title={`${m.id} (${cooling ? 'Cooldown' : isCurrent ? 'Active' : 'Standby'}) — ${m.description}`}
+                      title={`${m.id} (${statusLabel}) — ${m.description}`}
                     >
                       <span className="font-mono text-[9.5px] opacity-70">#{idx + 1}</span>
                       <span>{m.name}</span>
-                      {cooling && <span className="text-[9px] opacity-80">(Cooldown)</span>}
+                      {cooling && (
+                        <span className="text-[9px] opacity-80">
+                          {dailyExhausted ? '(Daily limit)' : '(Cooldown)'}
+                        </span>
+                      )}
                     </span>
                   );
                 })}

@@ -76,10 +76,11 @@ export async function setupGeminiMock(
     const modelId = genMatch?.[1] || models[0].id;
     const isStream = genMatch?.[2] === 'streamGenerateContent';
 
-    // Handle 1-token probe requests transparently unless overridden
+    // Handle lightweight verification probe requests transparently unless overridden
     const bodyJson = request.postDataJSON() as
       { generationConfig?: { maxOutputTokens?: number } } | undefined;
-    if (bodyJson?.generationConfig?.maxOutputTokens === 1) {
+    const maxOut = bodyJson?.generationConfig?.maxOutputTokens;
+    if (typeof maxOut === 'number' && maxOut <= 64) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

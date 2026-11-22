@@ -1,3 +1,5 @@
+import { STREAM_FIRST_TOKEN_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS } from './config';
+import { GeminiError } from './errors';
 import { GeminiCandidate, GenerateContentChunk, UsageMetadata } from './types';
 
 export function extractPartsText(candidate?: GeminiCandidate): string {
@@ -23,16 +25,48 @@ export interface StreamReadResult {
   finishReason?: string;
 }
 
+export interface ReadGeminiStreamOptions {
+  firstTokenTimeoutMs?: number;
+  idleTimeoutMs?: number;
+}
+
+async function readChunkWithTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timerId = setTimeout(() => {
+      reject(new GeminiError('network', timeoutMessage));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([reader.read(), timeoutPromise]);
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
+}
+
 /**
- * Parses Server-Sent Events (SSE) payloads returned by Google Gemini `:streamGenerateContent`.
+ * Parses Server-Sent Events (SSE) payloads returned by Google Gemini `:streamGenerateContent`
+ * with both a first-visible-token deadline (preventing endless thinking stalls) and a per-chunk idle timeout.
  */
 export async function readGeminiSseStream(
   response: Response,
-  onChunk: (accumulatedText: string) => void
+  onChunk: (accumulatedText: string) => void,
+  options?: ReadGeminiStreamOptions
 ): Promise<StreamReadResult> {
   if (!response.body) {
     throw new Error('Response body is unavailable for streaming.');
   }
+
+  const firstTokenTimeoutMs = options?.firstTokenTimeoutMs ?? STREAM_FIRST_TOKEN_TIMEOUT_MS;
+  const idleTimeoutMs = options?.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+  const streamStartedAt = Date.now();
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
@@ -79,23 +113,49 @@ export async function readGeminiSseStream(
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  try {
+    while (true) {
+      const hasVisibleText = accumulatedText.length > 0;
+      const elapsed = Date.now() - streamStartedAt;
+      const effectiveTimeoutMs = hasVisibleText
+        ? idleTimeoutMs
+        : Math.min(idleTimeoutMs, Math.max(1, firstTokenTimeoutMs - elapsed));
 
-    buffer += decoder.decode(value, { stream: true });
-    const frames = buffer.split(/\r?\n\r?\n/);
-    buffer = frames.pop() ?? '';
+      if (!hasVisibleText && elapsed >= firstTokenTimeoutMs) {
+        throw new GeminiError(
+          'network',
+          'Response stream timed out waiting for the model to reply.'
+        );
+      }
 
-    for (const frame of frames) {
-      processEventBlock(frame);
+      const { done, value } = await readChunkWithTimeout(
+        reader,
+        effectiveTimeoutMs,
+        hasVisibleText
+          ? 'Response stream stalled before finishing.'
+          : 'Response stream timed out waiting for the model to reply.'
+      );
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() ?? '';
+
+      for (const frame of frames) {
+        processEventBlock(frame);
+      }
     }
-  }
 
-  buffer += decoder.decode();
-  if (buffer.trim()) {
-    processEventBlock(buffer);
-  }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      processEventBlock(buffer);
+    }
 
-  return { text: accumulatedText, usageMetadata, finishReason };
+    return { text: accumulatedText, usageMetadata, finishReason };
+  } catch (err: unknown) {
+    await reader.cancel().catch(() => {
+      // Best-effort stream cancel on timeout or disconnect.
+    });
+    throw err;
+  }
 }

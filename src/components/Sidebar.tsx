@@ -13,6 +13,7 @@ interface SidebarProps {
   onSelectSession: (id: string) => void;
   onNewSession: () => void;
   onDeleteSession: (id: string) => void;
+  onRequestDeleteSession?: (session: ChatSession) => void;
   onRenameSession?: (id: string) => void;
   onExportPdf?: (session: ChatSession) => void;
   onTogglePin?: (sessionId: string) => void;
@@ -28,6 +29,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectSession,
   onNewSession,
   onDeleteSession,
+  onRequestDeleteSession,
   onRenameSession,
   onExportPdf,
   onTogglePin,
@@ -125,7 +127,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onTogglePin={onTogglePin ? () => onTogglePin(s.id) : undefined}
             onRenameChat={onRenameSession ? () => onRenameSession(s.id) : undefined}
             onExportPdf={onExportPdf ? () => onExportPdf(s) : undefined}
-            onDeleteChat={() => setSessionToDelete(s)}
+            onDeleteChat={() =>
+              onRequestDeleteSession ? onRequestDeleteSession(s) : setSessionToDelete(s)
+            }
             align="sidebar-item"
           />
         </div>

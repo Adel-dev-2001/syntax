@@ -4,13 +4,14 @@ import {
   MAX_MODEL_LIST_PAGES,
   REQUEST_TIMEOUT_MS,
   SEED_MODELS,
+  SYNC_FRESH_SHORT_CIRCUIT_MS,
   VERIFIED_CACHE_TTL_MS,
 } from './config';
-import { clearAllModelCooldowns, isModelInCooldown } from './cooldowns';
-import { classifyHttpError, GeminiError } from './errors';
+import { isModelInCooldown } from './cooldowns';
+import { classifyHttpError, extractGoogleErrorPayload, GeminiError } from './errors';
 import { computeKeyFingerprint } from './keyFingerprint';
 import { isEligibleModel, isLatestAliasId, rankModels } from './modelCatalog';
-import { verifyCandidatesLazy } from './probe';
+import { probeSingleCandidate, verifyCandidatesLazy } from './probe';
 import { getPacificDateKey } from './time';
 import {
   GeminiConnectionResult,
@@ -25,19 +26,39 @@ import { STORAGE_KEYS } from '../storageKeys';
 export const DISCOVERED_MODELS_KEY = STORAGE_KEYS.LIVE_MODELS;
 const inFlightFetches = new Map<string, Promise<LiveFetchResult>>();
 
+interface StoredVerifiedMeta {
+  sig?: string;
+  fingerprint?: string;
+  ptDay?: string;
+  verifiedAt?: number;
+}
+
 export function clearVerifiedModelsCache(): void {
   safeStorage.remove(STORAGE_KEYS.LIVE_MODELS, 'local');
   safeStorage.remove(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
 }
 
-/**
- * Atomically resets all key-scoped caches, cooldown states, and in-flight discovery promises
- * whenever the user switches or removes their API key.
- */
-export function resetAllKeyScopedCaches(): void {
-  clearVerifiedModelsCache();
-  clearAllModelCooldowns();
-  inFlightFetches.clear();
+function readStoredVerifiedCache(): { meta: StoredVerifiedMeta; models: GeminiModelInfo[] } | null {
+  const storedSigRaw = safeStorage.get(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
+  const cachedRaw = safeStorage.get(STORAGE_KEYS.LIVE_MODELS, 'local');
+  if (!storedSigRaw || !cachedRaw) return null;
+
+  try {
+    const meta = JSON.parse(storedSigRaw) as StoredVerifiedMeta;
+    const parsed = JSON.parse(cachedRaw) as GeminiModelInfo[];
+    if (
+      meta &&
+      typeof meta.verifiedAt === 'number' &&
+      Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed.some((m) => !m.unverified)
+    ) {
+      return { meta, models: parsed };
+    }
+  } catch {
+    // Discard corrupt or legacy cache metadata cleanly.
+  }
+  return null;
 }
 
 export function getCachedAvailableModels(): GeminiModelInfo[] {
@@ -88,8 +109,7 @@ async function listRemoteModels(apiKey: string): Promise<GoogleModelListResponse
     if (!response.ok) {
       let payload: GoogleErrorPayload | undefined;
       try {
-        const body = (await response.json()) as { error?: GoogleErrorPayload };
-        payload = body?.error;
+        payload = extractGoogleErrorPayload(await response.json());
       } catch {
         // Ignore unparseable body and classify via HTTP status.
       }
@@ -121,37 +141,62 @@ async function runFetchLiveAvailableModels(
   trimmedKey: string,
   forceRefresh: boolean
 ): Promise<LiveFetchResult> {
+  const fingerprint = await computeKeyFingerprint(trimmedKey);
+  const ptDay = getPacificDateKey();
+  const cached = readStoredVerifiedCache();
+
+  // Short-circuit immediately after Test key / recent sync for the exact same key to avoid
+  // duplicate /v1beta/models fetches and race conditions.
+  if (
+    !forceRefresh &&
+    fingerprint &&
+    cached &&
+    cached.meta.fingerprint === fingerprint &&
+    cached.meta.ptDay === ptDay &&
+    typeof cached.meta.verifiedAt === 'number' &&
+    Date.now() - cached.meta.verifiedAt < SYNC_FRESH_SHORT_CIRCUIT_MS
+  ) {
+    return { models: cached.models, unverified: false };
+  }
+
   const catalog = await listRemoteModels(trimmedKey);
   const ranked = rankModels(catalog.models || []);
   if (ranked.length === 0) {
     return { models: SEED_MODELS, unverified: true };
   }
 
-  const fingerprint = await computeKeyFingerprint(trimmedKey);
-  const ptDay = getPacificDateKey();
   const signature = fingerprint
     ? `v4:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
 
-  if (!forceRefresh && signature) {
-    const storedSigRaw = safeStorage.get(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
-    const cachedRaw = safeStorage.get(STORAGE_KEYS.LIVE_MODELS, 'local');
-    if (storedSigRaw && cachedRaw) {
-      try {
-        const meta = JSON.parse(storedSigRaw) as { sig?: string; verifiedAt?: number };
-        const isFresh =
-          meta?.sig === signature &&
-          typeof meta.verifiedAt === 'number' &&
-          Date.now() - meta.verifiedAt < VERIFIED_CACHE_TTL_MS;
-        if (isFresh) {
-          const parsed = JSON.parse(cachedRaw) as GeminiModelInfo[];
-          if (Array.isArray(parsed) && parsed.length > 0 && parsed.some((m) => !m.unverified)) {
-            return { models: parsed, unverified: false };
-          }
-        }
-      } catch {
-        // Proceed to fresh verification if cached metadata/JSON is unreadable or from an older format.
-      }
+  if (
+    !forceRefresh &&
+    signature &&
+    cached &&
+    cached.meta.sig === signature &&
+    typeof cached.meta.verifiedAt === 'number' &&
+    Date.now() - cached.meta.verifiedAt < VERIFIED_CACHE_TTL_MS
+  ) {
+    return { models: cached.models, unverified: false };
+  }
+
+  // On manual Test key for an already-verified same-day key whose top model is healthy,
+  // run a single lightweight ping instead of re-probing all models and burning free-tier quota.
+  if (
+    forceRefresh &&
+    signature &&
+    cached &&
+    cached.meta.sig === signature &&
+    !isModelInCooldown(cached.models[0].id)
+  ) {
+    const singleOutcome = await probeSingleCandidate(cached.models[0], trimmedKey);
+    if (singleOutcome.status === 'ok') {
+      safeStorage.set(
+        STORAGE_KEYS.VERIFIED_MODELS_SIG,
+        JSON.stringify({ sig: signature, fingerprint, ptDay, verifiedAt: Date.now() }),
+        'local'
+      );
+      return { models: cached.models, unverified: false };
     }
   }
 
@@ -161,7 +206,7 @@ async function runFetchLiveAvailableModels(
     if (signature) {
       safeStorage.set(
         STORAGE_KEYS.VERIFIED_MODELS_SIG,
-        JSON.stringify({ sig: signature, verifiedAt: Date.now() }),
+        JSON.stringify({ sig: signature, fingerprint, ptDay, verifiedAt: Date.now() }),
         'local'
       );
     }

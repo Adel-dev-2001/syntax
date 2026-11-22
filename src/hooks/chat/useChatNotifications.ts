@@ -11,8 +11,8 @@ interface UseChatNotificationsParams {
 }
 
 /**
- * Emits transparent quota/overload/timeout/failover notifications with explicit failure
- * reasons and updates the active model without silently downgrading a pinned choice.
+ * Emits quota/safety/failover toast notifications for Gemini responses and
+ * synchronizes the active model selection when failover or recovery occurs.
  */
 export function useChatNotifications({
   availableModelsRef,
@@ -30,8 +30,6 @@ export function useChatNotifications({
 
   return useCallback(
     (response: GeminiChatResponse) => {
-      const detailSuffix = response.switchDetail ? ` (${response.switchDetail})` : '';
-
       if (response.isAllQuotaExhausted) {
         addToast(
           'quota',
@@ -48,37 +46,23 @@ export function useChatNotifications({
         addToast(
           'quota',
           'Rate limit failover',
-          `${resolveModelName(response.switchedFrom)} hit quota limits${detailSuffix}. Used ${resolveModelName(response.modelUsed)} for this reply.`
-        );
-      } else if (response.switchedReason === 'overloaded') {
-        addToast(
-          'warning',
-          'Server overload failover',
-          `${resolveModelName(response.switchedFrom)} was overloaded${detailSuffix}. Used ${resolveModelName(response.modelUsed)} for this reply.`
-        );
-      } else if (response.switchedReason === 'timeout') {
-        addToast(
-          'warning',
-          'Temporary timeout failover',
-          `${resolveModelName(response.switchedFrom)} timed out${detailSuffix}. Used ${resolveModelName(response.modelUsed)} for this reply.`
+          `Quota limit reached on ${resolveModelName(response.switchedFrom)}. Switched automatically to ${resolveModelName(response.modelUsed)}.`
         );
       } else if (response.switchedReason === 'deprecated') {
         addToast(
           'warning',
           'Model unavailable',
-          `${resolveModelName(response.switchedFrom)} was unavailable on Google servers${detailSuffix}. Routed to ${resolveModelName(response.modelUsed)}.`
+          `${resolveModelName(response.switchedFrom)} was unavailable on Google servers. Routed automatically to ${resolveModelName(response.modelUsed)}.`
         );
       } else if (response.switchedReason === 'recovered') {
         addToast(
           'success',
           'Latest model restored',
-          `Recovered on ${resolveModelName(response.modelUsed)}. Switched back from ${resolveModelName(response.switchedFrom)}.`
+          `Quota recovered on ${resolveModelName(response.modelUsed)}. Switched back from ${resolveModelName(response.switchedFrom)}.`
         );
       }
 
-      // Never silently overwrite an explicitly pinned model on temporary failover.
       if (
-        !settingsRef.current.manualModelPin &&
         response.modelUsed &&
         response.modelUsed !== settingsRef.current.selectedModel &&
         response.modelUsed !== 'Local onboarding'

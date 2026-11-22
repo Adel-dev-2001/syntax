@@ -5,7 +5,6 @@ export * from './client';
 export * from './time';
 export * from './cooldowns';
 export * from './keyFingerprint';
-export * from './modelProfiles';
 export * from './modelCatalog';
 export * from './probe';
 export * from './discovery';

@@ -61,7 +61,7 @@ export interface GeminiRequestBody {
   contents: GeminiRequestContent[];
   generationConfig: {
     temperature?: number;
-    maxOutputTokens: number;
+    maxOutputTokens?: number;
     thinkingConfig?: {
       thinkingLevel?: string;
     };
@@ -77,8 +77,7 @@ export interface ParsedModelVersion {
   patch: number;
 }
 
-export type ProbeStatus =
-  'ok' | 'rate_limited' | 'overloaded' | 'timed_out' | 'zero_quota' | 'dead' | 'unknown';
+export type ProbeStatus = 'ok' | 'rate_limited' | 'overloaded' | 'zero_quota' | 'dead' | 'unknown';
 
 export interface LiveModelSyncResult {
   hasChanges: boolean;
@@ -95,8 +94,7 @@ export interface GeminiChatResponse {
   latencyMs: number;
   estimatedTokens: number;
   switchedFrom?: string;
-  switchedReason?: 'quota' | 'overloaded' | 'timeout' | 'deprecated' | 'recovered';
-  switchDetail?: string;
+  switchedReason?: 'quota' | 'deprecated' | 'recovered';
   isAllQuotaExhausted?: boolean;
   isSafetyBlocked?: boolean;
   usedLocalOnboarding?: boolean;

@@ -13,6 +13,25 @@ export class GeminiError extends Error {
   }
 }
 
+export function extractGoogleErrorPayload(raw: unknown): GoogleErrorPayload | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const nested = extractGoogleErrorPayload(item);
+      if (nested) return nested;
+    }
+    return undefined;
+  }
+  const candidate = raw as { error?: unknown; message?: unknown; code?: unknown; status?: unknown };
+  if (candidate.error && typeof candidate.error === 'object') {
+    return candidate.error as GoogleErrorPayload;
+  }
+  if (typeof candidate.message === 'string' || typeof candidate.code === 'number') {
+    return candidate as GoogleErrorPayload;
+  }
+  return undefined;
+}
+
 export function isQuotaErrorMessage(message: string): boolean {
   return /quota|rate[_\s-]*limit|resource[_\s-]*exhausted|too many requests|429/i.test(message);
 }
@@ -58,18 +77,6 @@ export function isModelUnavailableMessage(status: number, message: string): bool
   return /no longer available|does not exist|not supported for generateContent/i.test(message);
 }
 
-export function isStreamingUnsupportedMessage(status: number, message: string): boolean {
-  return (
-    (status === 400 || status === 404) &&
-    /streamGenerateContent|streaming.*not supported|not supported for stream/i.test(message)
-  );
-}
-
-/**
- * Classifies Google Gemini HTTP error responses with distinct handling for
- * 401 (auth), 403 (permission), 404 (missing/retired), 429 (quota/RPD/RPM),
- * 503 (overload), and 504 (gateway timeout).
- */
 export function classifyHttpError(status: number, payload?: GoogleErrorPayload): GeminiError {
   const detail = payload?.message || '';
 
@@ -81,72 +88,30 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
     );
   }
 
-  if (status === 401 || /api key not valid|api_key_invalid/i.test(detail)) {
+  if (
+    status === 401 ||
+    status === 403 ||
+    /api key not valid|api_key_invalid|permission denied/i.test(detail)
+  ) {
     return new GeminiError(
       'invalid_key',
-      'HTTP 401: Your Google Gemini API key was rejected. Open Settings to verify or replace it.',
-      status
-    );
-  }
-
-  if (status === 403 || /permission denied/i.test(detail)) {
-    return new GeminiError(
-      'permission',
-      'HTTP 403: Access denied for this API key or model. Check key restrictions and project permissions in Google AI Studio.',
-      status
-    );
-  }
-
-  if (status === 404 || isModelUnavailableMessage(status, detail)) {
-    return new GeminiError(
-      'not_found',
-      'HTTP 404: This model was not found or has been retired on Google Gemini servers.',
+      'Your Google Gemini API key was rejected. Open Settings to verify or replace it.',
       status
     );
   }
 
   if (status === 429 || isQuotaErrorMessage(detail)) {
-    if (isZeroQuotaMessage(payload)) {
-      return new GeminiError(
-        'quota',
-        'HTTP 429 (limit: 0): This model is not allocated on your current Google AI Studio billing tier.',
-        status
-      );
-    }
-    if (isDailyQuotaErrorMessage(payload)) {
-      return new GeminiError(
-        'quota',
-        'HTTP 429 (Daily RPD limit): Daily request quota exhausted. Limits reset at midnight Pacific Time (PT).',
-        status
-      );
-    }
     return new GeminiError(
       'quota',
-      'HTTP 429 (Rate limit): Per-minute quota reached. Wait about a minute or retry shortly.',
+      'Rate limit reached across available models. Wait a minute or retry after midnight Pacific Time (PT).',
       status
     );
   }
 
-  if (status === 503) {
-    return new GeminiError(
-      'overloaded',
-      'HTTP 503: Google Gemini servers are temporarily overloaded with high demand.',
-      status
-    );
-  }
-
-  if (status === 504 || status === 408) {
-    return new GeminiError(
-      'timeout',
-      `HTTP ${status}: Google Gemini gateway timed out before finishing the response.`,
-      status
-    );
-  }
-
-  if (status >= 500) {
+  if (status >= 500 || status === 408) {
     return new GeminiError(
       'server',
-      `HTTP ${status}: Google Gemini servers returned a temporary error. Wait a moment and click Retry.`,
+      'Google Gemini servers returned a temporary error. Wait a moment and click Retry.',
       status
     );
   }
@@ -154,8 +119,8 @@ export function classifyHttpError(status: number, payload?: GoogleErrorPayload):
   return new GeminiError(
     'server',
     detail
-      ? `HTTP ${status}: ${detail.slice(0, 180)}`
-      : `HTTP ${status}: The request could not be completed. Click Retry to try again.`,
+      ? `Request failed: ${detail.slice(0, 180)}`
+      : 'The request could not be completed. Click Retry to try again.',
     status
   );
 }

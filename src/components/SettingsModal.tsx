@@ -14,7 +14,7 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   settings: AppSettings;
-  onSave: (settings: AppSettings) => void;
+  onSave: (settings: AppSettings, options?: { verifiedByTest?: boolean }) => void;
   onClearConversations: () => void;
   availableModels?: GeminiModelInfo[];
   isSyncingModels?: boolean;

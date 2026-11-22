@@ -54,7 +54,7 @@ export async function geminiFetch(
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new GeminiError(
-        'timeout',
+        'network',
         'Request timed out waiting for Google Gemini servers. Check your connection and click Retry.'
       );
     }

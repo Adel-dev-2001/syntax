@@ -208,7 +208,6 @@ export function useChatTurnExecutor({
         const response = await sendGeminiChat({
           apiKey: settings.apiKey,
           model: settings.selectedModel,
-          manualModelPin: settings.manualModelPin,
           messages: historyMessages,
           systemInstruction: buildSystemInstructionFromSettings(settings),
           temperature: settings.temperature,

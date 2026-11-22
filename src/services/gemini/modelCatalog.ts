@@ -1,14 +1,13 @@
-import { GeminiModelInfo, GeminiModelTier } from '../../types/chat';
+import { GeminiModelInfo } from '../../types/chat';
 import {
   ALLOWED_FAMILY_PREFIXES,
   BLOCKED_MODEL_PHRASES,
   BLOCKED_MODEL_SEGMENTS,
   TIER_PRIORITY,
 } from './config';
-import { classifyModelTier, getCapabilityScore, resolveModelProfile } from './modelProfiles';
 import { GoogleModel, ParsedModelVersion } from './types';
 
-export type ModelTier = GeminiModelTier;
+export type ModelTier = 'flash' | 'flash-lite' | 'pro' | 'unknown';
 
 const LEADING_VERSION_REGEX = /^gemini-(\d+(?:\.\d+){0,2})(?:-|$)/i;
 const SNAPSHOT_SUFFIX_REGEX = /(?:-\d{3}|-\d{4}|-\d{2}-\d{4}|-\d{2}-\d{2})$/;
@@ -43,7 +42,28 @@ export function isLatestAliasId(id: string): boolean {
 }
 
 export function detectModelTier(id: string): ModelTier {
-  return classifyModelTier(id);
+  const segments = normalizeModelId(id).toLowerCase().split('-');
+  const hasFlash = segments.includes('flash');
+  const hasLite = segments.includes('lite');
+  if (hasFlash && hasLite) return 'flash-lite';
+  if (hasFlash) return 'flash';
+  if (segments.includes('pro')) return 'pro';
+  return 'unknown';
+}
+
+function getElementalSubRank(id: string): number {
+  const segments = normalizeModelId(id).toLowerCase().split('-');
+  if (segments.includes('carbon')) return 0;
+  if (segments.includes('argon')) return 1;
+  if (segments.includes('neon')) return 2;
+  if (segments.includes('hydrogen')) return 3;
+  return 4;
+}
+
+function getTierRank(tier: ModelTier): number {
+  const list: readonly string[] = TIER_PRIORITY;
+  const idx = list.indexOf(tier);
+  return idx >= 0 ? idx : list.length;
 }
 
 export function isEligibleModel(
@@ -81,7 +101,7 @@ export function isEligibleModel(
     return false;
   }
 
-  // Respect TIER_PRIORITY removal if a tier is explicitly removed from config.
+  // Respect TIER_PRIORITY removal: excluding 'pro' from TIER_PRIORITY drops Pro models in 1 line.
   const tier = detectModelTier(id);
   if (tier === 'pro' && !(TIER_PRIORITY as readonly string[]).includes('pro')) {
     return false;
@@ -123,19 +143,14 @@ function formatTokenWindow(limit: number): string {
   return String(limit);
 }
 
-function deriveNeutralBadge(id: string, tier: ModelTier, routedToModelId?: string): string {
-  if (routedToModelId) return 'Routed';
+function deriveNeutralBadge(id: string, tier: ModelTier): string {
   if (PREVIEW_SEGMENT_REGEX.test(id)) return 'Preview';
-  if (tier === 'frontier') return 'Frontier';
-  if (tier === 'hydrogen') return 'Hydrogen';
   if (tier === 'flash-lite') return 'Lite';
   if (tier === 'pro') return 'Pro';
   return 'Stable';
 }
 
 function deriveRecommendedFor(tier: ModelTier): string {
-  if (tier === 'frontier') return 'Deep reasoning, architecture, and complex engineering';
-  if (tier === 'hydrogen') return 'Fast reasoning, coding, and agentic workflows';
   if (tier === 'flash') return 'General chat, coding, and reasoning';
   if (tier === 'flash-lite') return 'Fast responses and lightweight tasks';
   if (tier === 'pro') return 'Complex analysis and multi-step reasoning';
@@ -161,20 +176,6 @@ export function rankModels(googleModels: GoogleModel[]): GeminiModelInfo[] {
     if (!eligibleRaw.has(id)) {
       eligibleRaw.set(id, model);
     }
-  }
-
-  // Preserve gemini-3.7-flash compatibility entry if Google removed it from the list
-  // while still serving gemini-3.8-flash (backend routing target).
-  const flash38Raw = eligibleRaw.get('gemini-3.8-flash');
-  if (flash38Raw && !eligibleRaw.has('gemini-3.7-flash')) {
-    eligibleRaw.set('gemini-3.7-flash', {
-      name: 'models/gemini-3.7-flash',
-      displayName: 'Gemini 3.7 Flash',
-      description: 'Gemini 3.7 Flash (routed by Google to Gemini 3.8 Flash)',
-      supportedGenerationMethods: flash38Raw.supportedGenerationMethods,
-      inputTokenLimit: flash38Raw.inputTokenLimit,
-      outputTokenLimit: flash38Raw.outputTokenLimit,
-    });
   }
 
   // Deduplicate pinned snapshots (e.g. gemini-2.0-flash-001) only when their unpinned alias exists.
@@ -207,46 +208,31 @@ export function rankModels(googleModels: GoogleModel[]): GeminiModelInfo[] {
     const snapB = isSnapshotModelId(b.id);
     if (snapA !== snapB) return snapA ? 1 : -1;
 
-    // Capability-first ordering within the same version (never alphabetical by default).
-    const capA = getCapabilityScore(a.id, detectModelTier(a.id));
-    const capB = getCapabilityScore(b.id, detectModelTier(b.id));
-    if (capA !== capB) return capB - capA;
+    const tierDiff = getTierRank(detectModelTier(a.id)) - getTierRank(detectModelTier(b.id));
+    if (tierDiff !== 0) return tierDiff;
 
-    const outA = a.raw.outputTokenLimit ?? 0;
-    const outB = b.raw.outputTokenLimit ?? 0;
-    if (outA !== outB) return outB - outA;
+    const elemDiff = getElementalSubRank(a.id) - getElementalSubRank(b.id);
+    if (elemDiff !== 0) return elemDiff;
 
     return a.id.localeCompare(b.id);
   });
 
   return deduplicated.map(({ id, raw }) => {
-    const parsedVersion = parseModelVersion(id);
-    const profile = resolveModelProfile(id, parsedVersion, raw.outputTokenLimit);
+    const tier = detectModelTier(id);
     const name = formatDisplayName(id, raw.displayName);
     const maxTokens =
       typeof raw.inputTokenLimit === 'number' && raw.inputTokenLimit > 0
         ? raw.inputTokenLimit
         : 1_048_576;
     const apiDescription = typeof raw.description === 'string' ? raw.description.trim() : '';
-    const methods = Array.isArray(raw.supportedGenerationMethods)
-      ? raw.supportedGenerationMethods
-      : undefined;
-    const supportsStreaming = methods
-      ? methods.includes('streamGenerateContent') || methods.includes('generateContent')
-      : true;
 
     return {
       id,
       name,
       description: apiDescription || `${name} (${formatTokenWindow(maxTokens)} context)`,
-      badge: deriveNeutralBadge(id, profile.tier, profile.routedToModelId),
-      tier: profile.tier,
+      badge: deriveNeutralBadge(id, tier),
       maxTokens,
-      maxOutputTokens: profile.defaultMaxOutputTokens,
-      supportsStreaming,
-      ...(profile.routedToModelId ? { routedToModelId: profile.routedToModelId } : {}),
-      ...(profile.routingNotice ? { routingNotice: profile.routingNotice } : {}),
-      recommendedFor: deriveRecommendedFor(profile.tier),
+      recommendedFor: deriveRecommendedFor(tier),
     };
   });
 }
@@ -261,8 +247,8 @@ export function applyVerifiedFirstBadge(
 ): GeminiModelInfo[] {
   let assignedNewest = false;
   return models.map((model) => {
-    const tier = model.tier || detectModelTier(model.id);
-    const neutralBadge = deriveNeutralBadge(model.id, tier, model.routedToModelId);
+    const tier = detectModelTier(model.id);
+    const neutralBadge = deriveNeutralBadge(model.id, tier);
     if (!assignedNewest && !model.unverified && verifiedIds.has(model.id)) {
       assignedNewest = true;
       return { ...model, badge: 'Newest' };

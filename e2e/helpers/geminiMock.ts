@@ -80,15 +80,13 @@ export async function setupGeminiMock(
     const bodyJson = request.postDataJSON() as
       { generationConfig?: { maxOutputTokens?: number } } | undefined;
     const maxOut = bodyJson?.generationConfig?.maxOutputTokens;
-    if (typeof maxOut === 'number' && maxOut <= 128) {
+    if (typeof maxOut === 'number' && maxOut <= 64) {
       await route.fulfill({
         status: 200,
-        contentType: isStream ? 'text/event-stream; charset=utf-8' : 'application/json',
-        body: isStream
-          ? buildSseBody(['ok'])
-          : JSON.stringify({
-              candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
-            }),
+        contentType: 'application/json',
+        body: JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
+        }),
       });
       return;
     }

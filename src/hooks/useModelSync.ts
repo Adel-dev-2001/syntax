@@ -98,20 +98,17 @@ export function useModelSync({
       const currentSelected = settingsRef.current.selectedModel;
 
       const sync = await syncLiveModelsWithGoogle(currentKey, currentModels, currentSelected);
-      if (!sync || activeSyncIdRef.current !== syncId) return;
+      if (!sync) return;
 
       availableModelsRef.current = sync.updatedModels;
       setAvailableModels(sync.updatedModels);
 
-      // Align selected model automatically on first live sync unless the user manually pinned
-      // a valid model or the top model exhausted its daily RPD quota.
+      // Align selected model automatically on first live sync unless current selection
+      // is already healthy and the top model already hit quota limits today (wait for PT reset).
       if (!hasSyncedLiveOnceRef.current) {
         hasSyncedLiveOnceRef.current = true;
         const preferredId = getPreferredActiveModel(sync.updatedModels);
         const currentInList = sync.updatedModels.find((m) => m.id === currentSelected);
-        const keepManualPin = Boolean(
-          settingsRef.current.manualModelPin && currentInList && !currentInList.unverified
-        );
         const keepHealthyFailoverModel =
           Boolean(
             currentInList && !currentInList.unverified && !isModelInCooldown(currentInList.id)
@@ -120,10 +117,9 @@ export function useModelSync({
             preferredId && preferredId !== currentSelected && hasDailyQuotaHitToday(preferredId)
           );
 
-        const resolvedId =
-          keepManualPin || keepHealthyFailoverModel
-            ? currentSelected
-            : preferredId || currentSelected;
+        const resolvedId = keepHealthyFailoverModel
+          ? currentSelected
+          : preferredId || currentSelected;
         if (resolvedId && resolvedId !== currentSelected) {
           setAndPersistSettingsRef.current((prev) => ({ ...prev, selectedModel: resolvedId }));
         }
@@ -170,7 +166,6 @@ export function useModelSync({
       const preferredId = getPreferredActiveModel(sync.updatedModels);
 
       if (
-        !settingsRef.current.manualModelPin &&
         topWasReleased &&
         newTopModel.id !== currentSelected &&
         !isModelInCooldown(newTopModel.id)
@@ -209,10 +204,7 @@ export function useModelSync({
           message:
             'Google Gemini servers could not be reached. Check your internet connection and click Test key.',
         });
-      } else if (
-        err instanceof GeminiError &&
-        (err.kind === 'invalid_key' || err.kind === 'permission')
-      ) {
+      } else if (err instanceof GeminiError && err.kind === 'invalid_key') {
         setSyncError({
           kind: 'auth',
           message: err.message,

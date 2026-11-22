@@ -1,15 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { sendGeminiChat } from './chat';
 import { GeminiError, classifyHttpError } from './errors';
+import { verifyCandidatesLazy } from './probe';
 import { orderFailoverModels } from './modelCatalog';
 import { SEED_MODELS } from './config';
 import { clearAllModelCooldowns, recordModelCooldown } from './cooldowns';
-import {
-  fetchLiveAvailableModels,
-  getPreferredActiveModel,
-  resetAllKeyScopedCaches,
-} from './discovery';
-import { probeSingleCandidate, verifyCandidatesLazy } from './probe';
+import { fetchLiveAvailableModels, getPreferredActiveModel } from './discovery';
 import { readGeminiSseStream } from './stream';
 import { STORAGE_KEYS } from '../storageKeys';
 
@@ -333,13 +329,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     });
     expect(quotaWithRegionWord.kind).toBe('quota');
 
-    const overloadedWithRegionWord = classifyHttpError(503, {
+    const serverWithRegionWord = classifyHttpError(503, {
       message: 'Backend overloaded in region europe-west1',
-    });
-    expect(overloadedWithRegionWord.kind).toBe('overloaded');
-
-    const serverWithRegionWord = classifyHttpError(500, {
-      message: 'Internal error in region europe-west1',
     });
     expect(serverWithRegionWord.kind).toBe('server');
 
@@ -365,7 +356,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       }
       if (url.includes('gemini-4-hydrogen')) {
         expect(body.generationConfig?.temperature).toBeUndefined();
-        expect(body.generationConfig?.maxOutputTokens).toBe(128);
+        expect(body.generationConfig?.maxOutputTokens).toBe(64);
         if (body.generationConfig?.thinkingConfig) {
           return new Response(
             JSON.stringify({ error: { message: 'Invalid argument: thinkingConfig unsupported' } }),
@@ -464,8 +455,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     const [, reqInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     const parsedBody = JSON.parse(String(reqInit.body || '{}'));
     expect(parsedBody.generationConfig.temperature).toBeUndefined();
-    expect(parsedBody.generationConfig.maxOutputTokens).toBe(65_536);
-    expect(parsedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
+    expect(parsedBody.generationConfig.maxOutputTokens).toBeUndefined();
+    expect(parsedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
     // Live workspace context accurately injects the full verified failover pipeline
     const sysText = String(parsedBody.systemInstruction?.parts?.[0]?.text || '');
     expect(sysText).toContain('Gemini 4 Hydrogen (gemini-4-hydrogen)');
@@ -662,131 +653,43 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(allTimeout.verified).toBe(false);
   });
 
-  it('keeps active reasoning SSE streams alive while thought frames arrive, and times out only on silent stalls', async () => {
+  it('aborts a stalled SSE stream that emits no visible tokens within firstTokenTimeoutMs instead of hanging on Thinking', async () => {
     const encoder = new TextEncoder();
-
-    // Case 1: Slow reasoning stream that sends thought frames past firstTokenTimeoutMs, then emits answer
-    const activeThinkingStream = new ReadableStream<Uint8Array>({
+    const stalledStream = new ReadableStream<Uint8Array>({
       start(controller) {
-        setTimeout(() => {
-          controller.enqueue(
-            encoder.encode(
-              'data: {"candidates":[{"content":{"parts":[{"text":"step 1","thought":true}]}}]}\n\n'
-            )
-          );
-        }, 25);
-        setTimeout(() => {
-          controller.enqueue(
-            encoder.encode(
-              'data: {"candidates":[{"content":{"parts":[{"text":"step 2","thought":true}]}}]}\n\n'
-            )
-          );
-        }, 55);
-        setTimeout(() => {
-          controller.enqueue(
-            encoder.encode(
-              'data: {"candidates":[{"content":{"parts":[{"text":"Final answer!"}]},"finishReason":"STOP"}]}\n\n'
-            )
-          );
-          controller.close();
-        }, 90);
+        // Emit only hidden thought chunks and never emit a visible answer token
+        controller.enqueue(
+          encoder.encode(
+            'data: {"candidates":[{"content":{"parts":[{"text":"internal thought","thought":true}]}}]}\n\n'
+          )
+        );
       },
     });
-    const activeRes = new Response(activeThinkingStream, {
+    const fakeResponse = new Response(stalledStream, {
       status: 200,
       headers: { 'Content-Type': 'text/event-stream' },
     });
 
-    const result = await readGeminiSseStream(activeRes, () => {}, {
-      firstTokenTimeoutMs: 50,
-      idleTimeoutMs: 80,
-      maxThinkingDurationMs: 500,
-    });
-    expect(result.text).toBe('Final answer!');
-
-    // Case 2: Truly silent/hung stream times out cleanly with kind: 'timeout'
-    const silentStream = new ReadableStream<Uint8Array>({
-      start() {
-        // Intentionally never emits any bytes
-      },
-    });
-    const silentRes = new Response(silentStream, {
-      status: 200,
-      headers: { 'Content-Type': 'text/event-stream' },
-    });
     await expect(
-      readGeminiSseStream(silentRes, () => {}, {
+      readGeminiSseStream(fakeResponse, () => {}, {
         firstTokenTimeoutMs: 60,
-        idleTimeoutMs: 80,
+        idleTimeoutMs: 200,
       })
     ).rejects.toMatchObject({
       name: 'GeminiError',
-      kind: 'timeout',
+      kind: 'network',
     });
   });
 
-  it('differentiates 401, 403, 404, 429, 503, and 504 errors and never silently fails over on 401 or 403', async () => {
-    expect(classifyHttpError(401, { message: 'Unauthorized' }).kind).toBe('invalid_key');
-    expect(classifyHttpError(403, { message: 'Permission denied on resource' }).kind).toBe(
-      'permission'
-    );
-    expect(classifyHttpError(404, { message: 'Model not found' }).kind).toBe('not_found');
-    expect(classifyHttpError(429, { message: 'Quota exceeded, limit: 20 PerDay' }).kind).toBe(
-      'quota'
-    );
-    expect(classifyHttpError(503, { message: 'Service overloaded' }).kind).toBe('overloaded');
-    expect(classifyHttpError(504, { message: 'Gateway timeout' }).kind).toBe('timeout');
+  it('clears stale cooldown on 200 OK and parses array-wrapped Google SSE error payloads', async () => {
+    recordModelCooldown('gemini-4-hydrogen', Date.now(), { isDaily: true });
 
-    localStorage.setItem(
-      STORAGE_KEYS.LIVE_MODELS,
-      JSON.stringify([
-        {
-          id: 'gemini-4-hydrogen',
-          name: 'Gemini 4 Hydrogen',
-          description: 'Primary',
-          badge: 'Hydrogen',
-          maxTokens: 1_048_576,
-          maxOutputTokens: 65_536,
-          recommendedFor: 'Reasoning',
-        },
-        {
-          id: 'gemini-3.8-flash',
-          name: 'Gemini 3.8 Flash',
-          description: 'Backup',
-          badge: 'Stable',
-          maxTokens: 1_048_576,
-          maxOutputTokens: 65_536,
-          recommendedFor: 'General',
-        },
-      ])
-    );
-
-    const fetch403 = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: { message: 'Permission denied for project' } }), {
-        status: 403,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-    vi.stubGlobal('fetch', fetch403);
-
-    await expect(
-      sendGeminiChat({
-        apiKey: 'AIzaForbiddenKey',
-        model: 'gemini-4-hydrogen',
-        messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
-        stream: false,
-      })
-    ).rejects.toMatchObject({ kind: 'permission', statusCode: 403 });
-    // Must stop immediately on 403 without silently falling over to backup models
-    expect(fetch403).toHaveBeenCalledTimes(1);
-  });
-
-  it('probes streamGenerateContent first, falls back to generateContent if streaming is unsupported, and wipes all key caches on reset', async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
-      if (url.includes(':streamGenerateContent')) {
+      if (url.includes('gemini-4-argon')) {
+        // Google streamGenerateContent error payloads can arrive wrapped in an array
         return new Response(
-          JSON.stringify({ error: { message: 'streamGenerateContent is not supported' } }),
-          { status: 400, headers: { 'Content-Type': 'application/json' } }
+          JSON.stringify([{ error: { code: 429, message: 'Quota exceeded, limit: 0' } }]),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
         );
       }
       return new Response(
@@ -796,96 +699,30 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const outcome = await probeSingleCandidate(
-      {
-        id: 'gemini-3.7-flash',
-        name: 'Gemini 3.7 Flash',
-        description: 'Gemini 3.7 Flash',
-        badge: 'Routed',
-        tier: 'flash',
-        maxTokens: 1_048_576,
-        maxOutputTokens: 65_536,
-        supportsStreaming: true,
-        recommendedFor: 'General',
-      },
-      'AIzaStreamCheckKey'
-    );
-    expect(outcome.status).toBe('ok');
-    expect(outcome.model.supportsStreaming).toBe(false);
-
-    // Key cache reset clears models, signatures, and cooldowns atomically
-    localStorage.setItem(STORAGE_KEYS.LIVE_MODELS, '[{"id":"gemini-4-hydrogen"}]');
-    localStorage.setItem(STORAGE_KEYS.VERIFIED_MODELS_SIG, '{"sig":"v4:test","verifiedAt":1}');
-    recordModelCooldown('gemini-4-hydrogen', Date.now(), { reason: 'rpm' });
-    resetAllKeyScopedCaches();
-    expect(localStorage.getItem(STORAGE_KEYS.LIVE_MODELS)).toBeNull();
-    expect(localStorage.getItem(STORAGE_KEYS.VERIFIED_MODELS_SIG)).toBeNull();
-    expect(localStorage.getItem(STORAGE_KEYS.MODEL_COOLDOWNS)).toBeNull();
-  });
-
-  it('includes transparent failure reason (switchDetail) on HTTP 504 failover and respects manualModelPin', async () => {
-    localStorage.setItem(
-      STORAGE_KEYS.LIVE_MODELS,
-      JSON.stringify([
+    const verification = await verifyCandidatesLazy(
+      [
+        {
+          id: 'gemini-4-argon',
+          name: 'Gemini 4 Argon',
+          description: 'Paid only',
+          badge: 'Pro',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Complex',
+        },
         {
           id: 'gemini-4-hydrogen',
           name: 'Gemini 4 Hydrogen',
-          description: 'Primary',
-          badge: 'Hydrogen',
-          maxTokens: 1_048_576,
-          maxOutputTokens: 65_536,
-          recommendedFor: 'Reasoning',
-        },
-        {
-          id: 'gemini-3.8-flash',
-          name: 'Gemini 3.8 Flash',
-          description: 'Secondary',
+          description: 'Recovered',
           badge: 'Stable',
           maxTokens: 1_048_576,
-          maxOutputTokens: 65_536,
           recommendedFor: 'General',
         },
-      ])
+      ],
+      'AIzaClearCooldownKey'
     );
 
-    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
-      if (url.includes('gemini-3.8-flash')) {
-        return new Response(
-          JSON.stringify({
-            candidates: [{ content: { parts: [{ text: 'Answered by 3.8 Flash' }] } }],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      return new Response(JSON.stringify({ error: { message: 'Gateway timeout' } }), {
-        status: 504,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    // Manual pin to 3.8 Flash calls 3.8 Flash directly without silently overriding to Hydrogen
-    const pinnedRes = await sendGeminiChat({
-      apiKey: 'AIzaPinAndFailoverKey',
-      model: 'gemini-3.8-flash',
-      manualModelPin: true,
-      messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
-      stream: false,
-    });
-    expect(pinnedRes.modelUsed).toBe('gemini-3.8-flash');
-    expect(pinnedRes.switchedFrom).toBeUndefined();
-
-    // Calling Hydrogen when it returns 504 fails over transparently with explicit reason
-    const failoverRes = await sendGeminiChat({
-      apiKey: 'AIzaPinAndFailoverKey',
-      model: 'gemini-4-hydrogen',
-      manualModelPin: true,
-      messages: [{ id: 'u2', role: 'user', content: 'Hi again', timestamp: 1001 }],
-      stream: false,
-    });
-    expect(failoverRes.modelUsed).toBe('gemini-3.8-flash');
-    expect(failoverRes.switchedFrom).toBe('gemini-4-hydrogen');
-    expect(failoverRes.switchedReason).toBe('timeout');
-    expect(failoverRes.switchDetail).toMatch(/504/i);
+    expect(verification.verified).toBe(true);
+    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen']);
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
   });
 });

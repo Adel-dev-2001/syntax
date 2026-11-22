@@ -7,7 +7,7 @@ import {
   SYNC_FRESH_SHORT_CIRCUIT_MS,
   VERIFIED_CACHE_TTL_MS,
 } from './config';
-import { isModelInCooldown } from './cooldowns';
+import { hasDailyQuotaHitToday, isModelInCooldown } from './cooldowns';
 import { classifyHttpError, extractGoogleErrorPayload, GeminiError } from './errors';
 import { computeKeyFingerprint } from './keyFingerprint';
 import { isEligibleModel, isLatestAliasId, rankModels } from './modelCatalog';
@@ -180,16 +180,12 @@ async function runFetchLiveAvailableModels(
     return { models: cached.models, unverified: false };
   }
 
-  // On manual Test key for an already-verified same-day key whose top model is healthy,
-  // run a single lightweight ping instead of re-probing all models and burning free-tier quota.
-  if (
-    forceRefresh &&
-    signature &&
-    cached &&
-    cached.meta.sig === signature &&
-    !isModelInCooldown(cached.models[0].id)
-  ) {
-    const singleOutcome = await probeSingleCandidate(cached.models[0], trimmedKey);
+  // On manual Test key for an already-verified same-day key, ping a single non-daily-limited
+  // model instead of re-probing the whole catalog and burning free-tier RPD across every model.
+  if (forceRefresh && signature && cached && cached.meta.sig === signature) {
+    const probeTarget =
+      cached.models.find((m) => !m.unverified && !hasDailyQuotaHitToday(m.id)) || cached.models[0];
+    const singleOutcome = await probeSingleCandidate(probeTarget, trimmedKey);
     if (singleOutcome.status === 'ok') {
       safeStorage.set(
         STORAGE_KEYS.VERIFIED_MODELS_SIG,

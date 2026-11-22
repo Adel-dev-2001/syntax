@@ -20,7 +20,7 @@ import {
   isQuotaErrorMessage,
   isZeroQuotaMessage,
 } from './errors';
-import { applyVerifiedFirstBadge, parseModelVersion } from './modelCatalog';
+import { applyVerifiedFirstBadge, detectModelTier, parseModelVersion } from './modelCatalog';
 import { GoogleErrorPayload, ProbeStatus } from './types';
 
 export interface CandidateProbeOutcome {
@@ -37,19 +37,26 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function buildProbeRequestBody(modelId: string, useLowThinkingLevel: boolean): string {
+function buildProbeRequestBody(
+  modelId: string,
+  useLowThinkingLevel: boolean,
+  maxOutputTokens: number = 1
+): string {
   const parsed = parseModelVersion(modelId);
   const supportsThinkingLevel = parsed !== null && parsed.major >= 3;
   const generationConfig: Record<string, unknown> = {
-    maxOutputTokens: 64,
+    maxOutputTokens,
   };
 
   if (supportsThinkingLevel && useLowThinkingLevel) {
-    generationConfig.thinkingConfig = { thinkingLevel: 'low' };
+    // Gemini 3 Flash supports 'minimal' for lowest-latency probes; Gemini 4+ rejects 'minimal'
+    // and uses 'low' as its fastest reasoning tier.
+    const level = parsed.major === 3 && detectModelTier(modelId) === 'flash' ? 'minimal' : 'low';
+    generationConfig.thinkingConfig = { thinkingLevel: level };
   }
 
   return JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: 'Reply with ok.' }] }],
+    contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
     generationConfig,
   });
 }
@@ -57,14 +64,15 @@ function buildProbeRequestBody(modelId: string, useLowThinkingLevel: boolean): s
 async function sendProbeRequest(
   modelId: string,
   apiKey: string,
-  useLowThinkingLevel: boolean
+  useLowThinkingLevel: boolean,
+  maxOutputTokens: number = 1
 ): Promise<Response> {
   return geminiFetch(
     `models/${encodeURIComponent(modelId)}:generateContent`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: buildProbeRequestBody(modelId, useLowThinkingLevel),
+      body: buildProbeRequestBody(modelId, useLowThinkingLevel, maxOutputTokens),
     },
     apiKey,
     PROBE_TIMEOUT_MS
@@ -77,20 +85,22 @@ export async function probeSingleCandidate(
 ): Promise<CandidateProbeOutcome> {
   const parsed = parseModelVersion(model.id);
   let useThinkingConfig = parsed !== null && parsed.major >= 3;
+  let probeMaxTokens = 1;
 
   try {
-    let response = await sendProbeRequest(model.id, apiKey, useThinkingConfig);
+    let response = await sendProbeRequest(model.id, apiKey, useThinkingConfig, probeMaxTokens);
 
-    // If a model rejects thinkingConfig with HTTP 400, retry once with a minimal payload.
-    if (response.status === 400 && useThinkingConfig) {
+    // If a model rejects thinkingConfig or 1-token cap with HTTP 400, retry once cleanly.
+    if (response.status === 400) {
       useThinkingConfig = false;
-      response = await sendProbeRequest(model.id, apiKey, false);
+      probeMaxTokens = 16;
+      response = await sendProbeRequest(model.id, apiKey, false, probeMaxTokens);
     }
 
     // Retry once after a brief delay on transient Google 503 high-demand spikes.
     if (response.status === 503) {
       await sleep(PROBE_OVERLOAD_RETRY_DELAY_MS);
-      response = await sendProbeRequest(model.id, apiKey, useThinkingConfig);
+      response = await sendProbeRequest(model.id, apiKey, useThinkingConfig, probeMaxTokens);
     }
 
     if (response.ok) {

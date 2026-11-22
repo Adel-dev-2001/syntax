@@ -356,13 +356,14 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       }
       if (url.includes('gemini-4-hydrogen')) {
         expect(body.generationConfig?.temperature).toBeUndefined();
-        expect(body.generationConfig?.maxOutputTokens).toBe(64);
         if (body.generationConfig?.thinkingConfig) {
+          expect(body.generationConfig?.maxOutputTokens).toBe(1);
           return new Response(
             JSON.stringify({ error: { message: 'Invalid argument: thinkingConfig unsupported' } }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
           );
         }
+        expect(body.generationConfig?.maxOutputTokens).toBe(16);
         return new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -724,5 +725,66 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(verification.verified).toBe(true);
     expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen']);
     expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
+  });
+
+  it('uses minimal thinking on Gemini 3 Flash probes, low on Gemini 4+, and avoids re-probing all models on same-day Test key when top model hit daily limit', async () => {
+    const seenThinkingLevels: Record<string, string | undefined> = {};
+    let probeCalls = 0;
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('models?pageSize=100')) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              {
+                name: 'models/gemini-4-hydrogen',
+                displayName: 'Gemini 4 Hydrogen',
+                supportedGenerationMethods: ['generateContent'],
+              },
+              {
+                name: 'models/gemini-3.6-flash',
+                displayName: 'Gemini 3.6 Flash',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      probeCalls += 1;
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      expect(body.generationConfig?.maxOutputTokens).toBe(1);
+      if (url.includes('gemini-4-hydrogen')) {
+        seenThinkingLevels['gemini-4-hydrogen'] =
+          body.generationConfig?.thinkingConfig?.thinkingLevel;
+      }
+      if (url.includes('gemini-3.6-flash')) {
+        seenThinkingLevels['gemini-3.6-flash'] =
+          body.generationConfig?.thinkingConfig?.thinkingLevel;
+      }
+
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Initial full verification probes both models once.
+    const initial = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
+    expect(initial.unverified).toBe(false);
+    expect(probeCalls).toBe(2);
+    expect(seenThinkingLevels['gemini-4-hydrogen']).toBe('low');
+    expect(seenThinkingLevels['gemini-3.6-flash']).toBe('minimal');
+
+    // Simulate top model hitting daily RPD limit; manual Test key should send only 1 ping to #2.
+    recordModelCooldown('gemini-4-hydrogen', Date.now(), { isDaily: true });
+    probeCalls = 0;
+
+    const retest = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
+    expect(retest.unverified).toBe(false);
+    expect(probeCalls).toBe(1);
+    expect(getPreferredActiveModel(retest.models)).toBe('gemini-3.6-flash');
   });
 });

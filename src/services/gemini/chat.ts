@@ -205,7 +205,7 @@ export async function sendGeminiChat({
       }
     } catch (err: unknown) {
       if (err instanceof GeminiError && /timed out/i.test(err.message)) {
-        recordModelCooldown(activeModel);
+        recordModelCooldown(activeModel, Date.now(), { isOverload: true });
         lastSwitchReason = 'overload';
       }
       lastError =
@@ -240,7 +240,7 @@ export async function sendGeminiChat({
       }
 
       if (response.status === 503) {
-        recordModelCooldown(activeModel);
+        recordModelCooldown(activeModel, Date.now(), { isOverload: true });
         lastSwitchReason = 'overload';
         lastError = classified;
         continue;
@@ -284,7 +284,7 @@ export async function sendGeminiChat({
           applyQuotaAction(activeModel, err.payload);
           lastSwitchReason = 'quota';
         } else {
-          recordModelCooldown(activeModel);
+          recordModelCooldown(activeModel, Date.now(), { isOverload: true });
           lastSwitchReason = 'overload';
         }
         lastError =

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearAllModelCooldowns,
   clearTemporaryModelCooldowns,
@@ -18,6 +18,7 @@ interface UseSettingsModalStateParams {
   onClose: () => void;
   settings: AppSettings;
   onSave: (settings: AppSettings, options?: { verifiedByTest?: boolean }) => void;
+  onThemeChange?: (theme: 'light' | 'dark') => void;
   availableModels?: GeminiModelInfo[];
   onNotify?: AddToastFn;
 }
@@ -31,11 +32,22 @@ export function useSettingsModalState({
   onClose,
   settings,
   onSave,
+  onThemeChange,
   availableModels,
   onNotify,
 }: UseSettingsModalStateParams) {
   const [activeTab, setActiveTab] = useState<SettingsTabType>('general');
-  const [formData, setFormData] = useState<AppSettings>(settings);
+  const [formData, setFormDataState] = useState<AppSettings>(settings);
+  const formDataRef = useRef<AppSettings>(formData);
+  const prevSettingsThemeRef = useRef(settings.theme || 'light');
+
+  const setFormData = useCallback((action: SetStateAction<AppSettings>) => {
+    setFormDataState((prev) => {
+      const next = typeof action === 'function' ? action(prev) : action;
+      formDataRef.current = next;
+      return next;
+    });
+  }, []);
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [testMessage, setTestMessage] = useState<string>('');
   const [probeReturnedUnverified, setProbeReturnedUnverified] = useState<boolean>(false);
@@ -73,6 +85,7 @@ export function useSettingsModalState({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setConfirmDialog(null);
+      prevSettingsThemeRef.current = settings.theme || 'light';
 
       const targetModel =
         settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
@@ -93,6 +106,14 @@ export function useSettingsModalState({
       return;
     }
 
+    const incomingTheme = settings.theme || 'light';
+    if (incomingTheme !== prevSettingsThemeRef.current) {
+      prevSettingsThemeRef.current = incomingTheme;
+      setFormData((prev) =>
+        prev.theme === incomingTheme ? prev : { ...prev, theme: incomingTheme }
+      );
+    }
+
     if (settings.selectedModel) {
       setFormData((prev) =>
         prev.selectedModel === settings.selectedModel
@@ -100,7 +121,7 @@ export function useSettingsModalState({
           : { ...prev, selectedModel: settings.selectedModel }
       );
     }
-  }, [settings, isOpen, availableModels]);
+  }, [settings, isOpen, availableModels, setFormData]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -112,12 +133,18 @@ export function useSettingsModalState({
     }
   }, [isOpen, onClose]);
 
+  const handleSelectTheme = (theme: 'light' | 'dark') => {
+    prevSettingsThemeRef.current = theme;
+    setFormData((prev) => ({ ...prev, theme }));
+    onThemeChange?.(theme);
+  };
+
   const handleClearKey = () => {
     clearVerifiedModelsCache();
     clearAllModelCooldowns();
     setModelList([]);
     setProbeReturnedUnverified(false);
-    const clearedSettings: AppSettings = { ...formData, apiKey: '' };
+    const clearedSettings: AppSettings = { ...formDataRef.current, apiKey: '' };
     setFormData(clearedSettings);
     setTestStatus('idle');
     setTestMessage('API key cleared.');
@@ -125,7 +152,7 @@ export function useSettingsModalState({
   };
 
   const handleTestApiKey = async () => {
-    const key = formData.apiKey.trim();
+    const key = formDataRef.current.apiKey.trim();
     if (!key) {
       setProbeReturnedUnverified(false);
       setTestStatus('error');
@@ -164,18 +191,21 @@ export function useSettingsModalState({
       }
 
       if (result.success) {
+        const latestForm = formDataRef.current;
         const updatedSelectedModel =
           result.models && result.models.length > 0
             ? getPreferredActiveModel(result.models)
-            : formData.selectedModel;
+            : latestForm.selectedModel;
+        const mergedSettings: AppSettings = {
+          ...latestForm,
+          apiKey: key,
+          selectedModel: updatedSelectedModel,
+        };
         setProbeReturnedUnverified(false);
         setTestStatus('success');
         setTestMessage(result.message);
-        setFormData((prev) => ({ ...prev, apiKey: key, selectedModel: updatedSelectedModel }));
-        onSave(
-          { ...formData, apiKey: key, selectedModel: updatedSelectedModel },
-          { verifiedByTest: true }
-        );
+        setFormData(mergedSettings);
+        onSave(mergedSettings, { verifiedByTest: true });
         if (!keyChanged) {
           onNotify?.('success', 'Connection verified', result.message);
         }
@@ -254,7 +284,8 @@ export function useSettingsModalState({
   };
 
   const handleSave = () => {
-    const trimmedNewKey = formData.apiKey.trim();
+    const latestForm = formDataRef.current;
+    const trimmedNewKey = latestForm.apiKey.trim();
     const keyChanged = trimmedNewKey !== settings.apiKey.trim();
     if (keyChanged && testStatus !== 'success') {
       clearVerifiedModelsCache();
@@ -266,7 +297,7 @@ export function useSettingsModalState({
         );
       }
     }
-    onSave(formData);
+    onSave(latestForm);
     onClose();
   };
 
@@ -275,6 +306,7 @@ export function useSettingsModalState({
     setActiveTab,
     formData,
     setFormData,
+    handleSelectTheme,
     testStatus,
     setTestStatus,
     testMessage,

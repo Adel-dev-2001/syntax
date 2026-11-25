@@ -15,6 +15,7 @@ interface SettingsModalProps {
   onClose: () => void;
   settings: AppSettings;
   onSave: (settings: AppSettings, options?: { verifiedByTest?: boolean }) => void;
+  onThemeChange?: (theme: 'light' | 'dark') => void;
   onClearConversations: () => void;
   availableModels?: GeminiModelInfo[];
   isSyncingModels?: boolean;
@@ -31,6 +32,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   settings,
   onSave,
+  onThemeChange,
   onClearConversations,
   availableModels,
   isSyncingModels = false,
@@ -43,6 +45,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setActiveTab,
     formData,
     setFormData,
+    handleSelectTheme,
     testStatus,
     setTestStatus,
     testMessage,
@@ -71,6 +74,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onClose,
     settings,
     onSave,
+    onThemeChange,
     availableModels,
     onNotify,
   });
@@ -149,6 +153,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 setTestStatus={setTestStatus}
                 testMessage={testMessage}
                 modelList={modelList}
+                onSelectTheme={handleSelectTheme}
                 onTestApiKey={() => void handleTestApiKey()}
                 onClearKey={handleClearKey}
               />

@@ -9,6 +9,7 @@ import {
   clearTemporaryModelCooldowns,
   hasDailyQuotaHitToday,
   isModelInCooldown,
+  isModelOverloaded,
   recordModelCooldown,
 } from './cooldowns';
 import {
@@ -960,5 +961,6 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(res.modelUsed).toBe('gemini-3.6-flash');
     expect(res.switchedFrom).toBe('gemini-4-hydrogen');
     expect(res.switchedReason).toBe('overload');
+    expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
   });
 });

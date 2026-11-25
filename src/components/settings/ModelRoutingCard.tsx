@@ -1,6 +1,10 @@
 import React from 'react';
 import { AlertCircle, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
-import { hasDailyQuotaHitToday, isModelInCooldown } from '../../services/geminiApi';
+import {
+  hasDailyQuotaHitToday,
+  isModelInCooldown,
+  isModelOverloaded,
+} from '../../services/geminiApi';
 import { AppSettings, GeminiModelInfo, ModelSyncError } from '../../types/chat';
 
 interface ModelRoutingCardProps {
@@ -175,7 +179,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                     />
                   </div>
                   <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    {activeObj.id} • Active ({activeObj.badge})
+                    {activeObj.id} - Active ({activeObj.badge})
                   </div>
                 </div>
               </div>
@@ -200,20 +204,28 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
           {!isSyncingInitialModels && showModelStatus && modelList.length > 1 && (
             <div className="space-y-1.5 pt-0.5">
               <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 dark:text-zinc-500">
-                Failover chain ({modelList.length} models · auto-recovery)
+                Failover chain ({modelList.length} models, auto-recovery)
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {modelList.map((m, idx) => {
                   const isCurrent = m.id === (formData.selectedModel || modelList[0].id);
                   const dailyExhausted = hasDailyQuotaHitToday(m.id);
-                  const cooling = dailyExhausted || isModelInCooldown(m.id);
+                  const overloaded = !dailyExhausted && isModelOverloaded(m.id);
+                  const cooling = dailyExhausted || overloaded || isModelInCooldown(m.id);
                   const statusLabel = dailyExhausted
-                    ? 'Daily limit reached — resets at midnight PT'
-                    : cooling
-                      ? 'Temporary cooldown'
-                      : isCurrent
-                        ? 'Active'
-                        : 'Standby';
+                    ? 'Daily limit reached - resets at midnight PT'
+                    : overloaded
+                      ? 'Temporarily busy on Google servers (503) - recovers automatically'
+                      : cooling
+                        ? 'Temporary cooldown'
+                        : isCurrent
+                          ? 'Active'
+                          : 'Standby';
+                  const badgeText = dailyExhausted
+                    ? '(Daily limit)'
+                    : overloaded
+                      ? '(Busy)'
+                      : '(Cooldown)';
                   return (
                     <span
                       key={m.id}
@@ -224,15 +236,11 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                             : 'bg-white dark:bg-[#121216] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10'
                       }`}
-                      title={`${m.id} (${statusLabel}) — ${m.description}`}
+                      title={`${m.id} (${statusLabel}) - ${m.description}`}
                     >
                       <span className="font-mono text-[9.5px] opacity-70">#{idx + 1}</span>
                       <span>{m.name}</span>
-                      {cooling && (
-                        <span className="text-[9px] opacity-80">
-                          {dailyExhausted ? '(Daily limit)' : '(Cooldown)'}
-                        </span>
-                      )}
+                      {cooling && <span className="text-[9px] opacity-80">{badgeText}</span>}
                     </span>
                   );
                 })}

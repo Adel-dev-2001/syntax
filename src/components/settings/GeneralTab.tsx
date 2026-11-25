@@ -26,6 +26,7 @@ interface GeneralTabProps {
   setTestStatus: React.Dispatch<React.SetStateAction<'idle' | 'testing' | 'success' | 'error'>>;
   testMessage: string;
   modelList: GeminiModelInfo[];
+  onSelectTheme: (theme: 'light' | 'dark') => void;
   onTestApiKey: () => void;
   onClearKey: () => void;
 }
@@ -47,6 +48,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   setTestStatus,
   testMessage,
   modelList,
+  onSelectTheme,
   onTestApiKey,
   onClearKey,
 }) => {
@@ -67,7 +69,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
             type="button"
-            onClick={() => setFormData({ ...formData, theme: 'light' })}
+            onClick={() => onSelectTheme('light')}
             className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
               formData.theme !== 'dark'
                 ? 'bg-white text-zinc-900 border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
@@ -80,7 +82,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
 
           <button
             type="button"
-            onClick={() => setFormData({ ...formData, theme: 'dark' })}
+            onClick={() => onSelectTheme('dark')}
             className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
               formData.theme === 'dark'
                 ? 'bg-[#18181c] text-white border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
@@ -131,7 +133,8 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             type={showKeyPassword ? 'text' : 'password'}
             value={formData.apiKey}
             onChange={(e) => {
-              setFormData({ ...formData, apiKey: e.target.value });
+              const nextValue = e.target.value;
+              setFormData((prev) => ({ ...prev, apiKey: nextValue }));
               setTestStatus('idle');
             }}
             placeholder="AIzaSy..."
@@ -152,7 +155,10 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             <input
               type="checkbox"
               checked={Boolean(formData.rememberApiKey)}
-              onChange={(e) => setFormData({ ...formData, rememberApiKey: e.target.checked })}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setFormData((prev) => ({ ...prev, rememberApiKey: checked }));
+              }}
               className="rounded border-zinc-300 dark:border-white/20 text-indigo-600 focus:ring-indigo-500"
             />
             <span className="font-medium">Remember key on this device</span>

@@ -8,6 +8,7 @@ interface CooldownEntry {
   hits: number;
   ptDay: string;
   isDaily?: boolean;
+  isOverload?: boolean;
 }
 
 type CooldownMap = Record<string, CooldownEntry>;
@@ -34,7 +35,7 @@ function writeCooldownMap(map: CooldownMap): void {
 export function recordModelCooldown(
   modelId: string,
   now: number = Date.now(),
-  options?: { isDaily?: boolean }
+  options?: { isDaily?: boolean; isOverload?: boolean }
 ): number {
   const map = readCooldownMap();
   const ptDay = getPacificDateKey(now);
@@ -48,11 +49,12 @@ export function recordModelCooldown(
   const isDaily = Boolean(
     options?.isDaily || (existing && existing.ptDay === ptDay && existing.isDaily)
   );
+  const isOverload = !isDaily && Boolean(options?.isOverload);
   // Daily RPD exhaustion sleeps until ptDay rolls over at midnight PT (up to 24h guard).
   const durationMs = isDaily ? 24 * 60 * 60_000 : COOLDOWN_DURATIONS_MS[durationIndex];
   const until = now + durationMs;
 
-  map[modelId] = { until, hits, ptDay, isDaily };
+  map[modelId] = { until, hits, ptDay, isDaily, isOverload };
   writeCooldownMap(map);
   return until;
 }
@@ -77,6 +79,14 @@ export function hasDailyQuotaHitToday(modelId: string, now: number = Date.now())
   const entry = map[modelId];
   if (!entry) return false;
   return entry.ptDay === getPacificDateKey(now) && Boolean(entry.isDaily);
+}
+
+export function isModelOverloaded(modelId: string, now: number = Date.now()): boolean {
+  const map = readCooldownMap();
+  const entry = map[modelId];
+  if (!entry) return false;
+  if (entry.ptDay !== getPacificDateKey(now)) return false;
+  return Boolean(entry.isOverload) && now < entry.until;
 }
 
 export function clearModelCooldown(modelId: string): void {

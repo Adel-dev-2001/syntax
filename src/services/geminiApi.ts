@@ -14,6 +14,7 @@ export { GeminiError } from './gemini/errors';
 export { getPacificDateKey } from './gemini/time';
 export {
   isModelInCooldown,
+  isModelOverloaded,
   hasQuotaHitToday,
   hasDailyQuotaHitToday,
   clearModelCooldown,

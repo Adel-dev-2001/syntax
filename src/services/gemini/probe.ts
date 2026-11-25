@@ -202,20 +202,32 @@ export async function verifyCandidatesLazy(
   // standby models so we stop at the first live 200 OK model without burning quota across the list.
   const usableModels: GeminiModelInfo[] = [];
   const unknownModels: GeminiModelInfo[] = [];
+  let sawZeroQuota = false;
 
   for (const outcome of rankedOutcomes) {
-    if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
+    if (outcome.status === 'zero_quota') {
+      sawZeroQuota = true;
+    } else if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
       usableModels.push({ ...outcome.model, unverified: false });
     } else if (outcome.status === 'overloaded') {
-      recordModelCooldown(outcome.model.id);
+      recordModelCooldown(outcome.model.id, Date.now(), { isOverload: true });
       usableModels.push({ ...outcome.model, unverified: false });
     } else if (outcome.status === 'unknown') {
       unknownModels.push({ ...outcome.model, unverified: true });
     }
   }
 
-  const standbyModels: GeminiModelInfo[] =
+  const remainingStandby: GeminiModelInfo[] =
     okIds.size > 0 ? candidates.slice(probedCount).map((m) => ({ ...m, unverified: false })) : [];
+
+  // If paid tiers already returned limit: 0 on this key, keep free-friendly Flash/Lite standby
+  // models ahead of remaining Pro models so fast free backups stay inside the failover chain.
+  const standbyModels = sawZeroQuota
+    ? [
+        ...remainingStandby.filter((m) => detectModelTier(m.id) !== 'pro'),
+        ...remainingStandby.filter((m) => detectModelTier(m.id) === 'pro'),
+      ]
+    : remainingStandby;
 
   const combined = [...usableModels, ...standbyModels, ...unknownModels].slice(
     0,

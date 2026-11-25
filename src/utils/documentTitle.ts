@@ -34,24 +34,24 @@ export function buildDocumentTitle({
 }: DocumentTitleState): string {
   if (settingsOpen) {
     const tab = settingsTabLabel ? normalizeTitleSegment(settingsTabLabel) : '';
-    return tab ? `Settings · ${tab} – ${APP_TITLE}` : `Settings – ${APP_TITLE}`;
+    return tab ? `${tab} - ${APP_TITLE}` : `Settings - ${APP_TITLE}`;
   }
 
   if (isRenamingChat) {
-    return `Rename chat – ${APP_TITLE}`;
+    return `Rename chat - ${APP_TITLE}`;
   }
 
   if (isDeletingChat) {
-    return `Delete chat – ${APP_TITLE}`;
+    return `Delete chat - ${APP_TITLE}`;
   }
 
   if (isViewingImage) {
-    return `Image preview – ${APP_TITLE}`;
+    return `Image preview - ${APP_TITLE}`;
   }
 
   if (hasActiveMessages) {
     const title = activeSessionTitle ? normalizeTitleSegment(activeSessionTitle) : '';
-    return `${title || 'New conversation'} – ${APP_TITLE}`;
+    return `${title || 'New conversation'} - ${APP_TITLE}`;
   }
 
   return APP_TITLE;

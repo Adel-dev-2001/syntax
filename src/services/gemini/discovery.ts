@@ -182,7 +182,7 @@ async function runFetchLiveAvailableModels(
   }
 
   const signature = fingerprint
-    ? `v5:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v6:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
 
   if (
@@ -316,7 +316,7 @@ export async function testGeminiConnection(apiKey: string): Promise<GeminiConnec
       success: true,
       unverified: false,
       models: result.models,
-      message: `Connected · Active engine: ${activeModel.name} (${result.models.length}-model failover chain)`,
+      message: `Connected - Active engine: ${activeModel.name} (${result.models.length}-model failover chain)`,
     };
   } catch (err: unknown) {
     if (err instanceof GeminiError) {

@@ -49,16 +49,16 @@ describe('App boot smoke test', () => {
     localStorage.setItem(STORAGE_KEYS.ACTIVE_SESSION, savedSession.id);
 
     render(<App />);
-    expect(document.title).toBe('React Architecture Notes – Syntax');
+    expect(document.title).toBe('React Architecture Notes - Syntax');
 
     fireEvent.click(screen.getByRole('button', { name: /^Settings$/i }));
-    expect(document.title).toBe('Settings · General & API – Syntax');
+    expect(document.title).toBe('General & API - Syntax');
 
     fireEvent.click(screen.getByRole('button', { name: /Memory base/i }));
-    expect(document.title).toBe('Settings · Memory base – Syntax');
+    expect(document.title).toBe('Memory base - Syntax');
 
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
-    expect(document.title).toBe('React Architecture Notes – Syntax');
+    expect(document.title).toBe('React Architecture Notes - Syntax');
 
     fireEvent.click(screen.getByRole('button', { name: /New chat/i }));
     expect(document.title).toBe('Syntax');
@@ -85,7 +85,7 @@ describe('buildDocumentTitle', () => {
         activeSessionTitle: 'My Chat',
         hasActiveMessages: true,
       })
-    ).toBe('Settings · Instructions – Syntax');
+    ).toBe('Instructions - Syntax');
 
     expect(
       buildDocumentTitle({
@@ -94,7 +94,7 @@ describe('buildDocumentTitle', () => {
         activeSessionTitle: 'My Chat',
         hasActiveMessages: true,
       })
-    ).toBe('Rename chat – Syntax');
+    ).toBe('Rename chat - Syntax');
 
     expect(
       buildDocumentTitle({
@@ -103,7 +103,7 @@ describe('buildDocumentTitle', () => {
         activeSessionTitle: 'My Chat',
         hasActiveMessages: true,
       })
-    ).toBe('Delete chat – Syntax');
+    ).toBe('Delete chat - Syntax');
 
     expect(
       buildDocumentTitle({
@@ -112,7 +112,7 @@ describe('buildDocumentTitle', () => {
         activeSessionTitle: 'My Chat',
         hasActiveMessages: true,
       })
-    ).toBe('Image preview – Syntax');
+    ).toBe('Image preview - Syntax');
   });
 
   it('normalizes whitespace and truncates overly long conversation titles', () => {
@@ -122,7 +122,7 @@ describe('buildDocumentTitle', () => {
       activeSessionTitle: longTitle,
       hasActiveMessages: true,
     });
-    expect(result.endsWith('... – Syntax')).toBe(true);
+    expect(result.endsWith('... - Syntax')).toBe(true);
     expect(result.length).toBeLessThanOrEqual(72);
   });
 });

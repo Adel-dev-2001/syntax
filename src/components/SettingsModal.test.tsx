@@ -365,4 +365,76 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
       testSpy.mockRestore();
     }
   });
+
+  it('preserves Dark mode when switched before or while Test key completes activation', async () => {
+    let resolveTest!: (res: geminiApi.GeminiConnectionResult) => void;
+    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveTest = resolve;
+        })
+    );
+
+    const savedThemes: Array<'light' | 'dark'> = [];
+
+    function StatefulDarkThemeWrapper() {
+      const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+      return (
+        <SettingsModal
+          isOpen={true}
+          onClose={() => {}}
+          onThemeChange={(theme) => {
+            savedThemes.push(theme);
+            setSettings((prev) => ({ ...prev, theme }));
+          }}
+          onSave={(next) => {
+            savedThemes.push(next.theme || 'light');
+            setSettings(next);
+          }}
+          onClearConversations={() => {}}
+          settings={settings}
+          availableModels={[]}
+        />
+      );
+    }
+
+    try {
+      render(<StatefulDarkThemeWrapper />);
+
+      fireEvent.change(screen.getByPlaceholderText('AIzaSy...'), {
+        target: { value: 'AIzaDarkModeRaceTestKey' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Test key/i }));
+
+      // Switch to Dark mode while Test key is still in flight
+      fireEvent.click(screen.getByRole('button', { name: /Dark mode/i }));
+
+      resolveTest({
+        success: true,
+        unverified: false,
+        message: 'Connected - Active engine: Gemini 3.6 Flash (10-model failover chain)',
+        models: [
+          {
+            id: 'gemini-3.6-flash',
+            name: 'Gemini 3.6 Flash',
+            badge: 'Newest',
+            description: 'Gemini 3.6 Flash',
+            maxTokens: 1048576,
+            recommendedFor: 'General development',
+            unverified: false,
+          },
+        ],
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Connected/i })).toBeInTheDocument();
+      });
+
+      // Theme must never revert back to light after activation finishes
+      expect(savedThemes.length).toBeGreaterThanOrEqual(2);
+      expect(savedThemes.every((t) => t === 'dark')).toBe(true);
+    } finally {
+      testSpy.mockRestore();
+    }
+  });
 });

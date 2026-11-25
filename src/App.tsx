@@ -290,6 +290,7 @@ export const App: React.FC = () => {
         isSyncingModels={isSyncingModels}
         syncError={syncError}
         onNotify={addToast}
+        onThemeChange={(theme) => setAndPersistSettings((prev) => ({ ...prev, theme }))}
         onSave={(newSettings, saveOptions) => {
           const trimmedNewKey = newSettings.apiKey.trim();
           const keyChanged = trimmedNewKey !== settings.apiKey.trim();

@@ -142,6 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {activeTab === 'general' && (
               <GeneralTab
                 formData={formData}
+                currentTheme={settings.theme || 'light'}
                 savedApiKey={settings.apiKey}
                 setFormData={setFormData}
                 probeReturnedUnverified={probeReturnedUnverified}

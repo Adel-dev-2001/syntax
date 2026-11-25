@@ -13,6 +13,7 @@ import { AddToastFn } from './useToasts';
 
 interface UseModelSyncParams {
   apiKey: string;
+  routingMode?: 'balanced' | 'latest';
   settingsRef: MutableRefObject<AppSettings>;
   setAndPersistSettings: (action: SetStateAction<AppSettings>) => void;
   addToast: AddToastFn;
@@ -20,6 +21,7 @@ interface UseModelSyncParams {
 
 export function useModelSync({
   apiKey,
+  routingMode = 'balanced',
   settingsRef,
   setAndPersistSettings,
   addToast,
@@ -96,8 +98,14 @@ export function useModelSync({
     try {
       const currentModels = availableModelsRef.current;
       const currentSelected = settingsRef.current.selectedModel;
+      const activeRoutingMode = settingsRef.current.routingMode || 'balanced';
 
-      const sync = await syncLiveModelsWithGoogle(currentKey, currentModels, currentSelected);
+      const sync = await syncLiveModelsWithGoogle(
+        currentKey,
+        currentModels,
+        currentSelected,
+        activeRoutingMode
+      );
       if (!sync) return;
 
       availableModelsRef.current = sync.updatedModels;
@@ -136,7 +144,7 @@ export function useModelSync({
           addToastRef.current(
             'success',
             'Connected to Google Gemini',
-            `Active model: ${activeModel.name} (${sync.updatedModels.length}-model failover chain).`
+            `Active engine: ${activeModel.name}.`
           );
         }
         return;
@@ -278,7 +286,7 @@ export function useModelSync({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [apiKey, runLiveSync, settingsRef]);
+  }, [apiKey, routingMode, runLiveSync, settingsRef]);
 
   const refreshModels = useCallback(() => {
     hasSyncedLiveOnceRef.current = false;

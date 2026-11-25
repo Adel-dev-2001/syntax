@@ -15,6 +15,7 @@ import { ModelRoutingCard } from './ModelRoutingCard';
 
 interface GeneralTabProps {
   formData: AppSettings;
+  currentTheme: 'light' | 'dark';
   savedApiKey: string;
   setFormData: React.Dispatch<React.SetStateAction<AppSettings>>;
   probeReturnedUnverified: boolean;
@@ -37,6 +38,7 @@ interface GeneralTabProps {
  */
 export const GeneralTab: React.FC<GeneralTabProps> = ({
   formData,
+  currentTheme,
   savedApiKey,
   setFormData,
   probeReturnedUnverified,
@@ -71,7 +73,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             type="button"
             onClick={() => onSelectTheme('light')}
             className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-              formData.theme !== 'dark'
+              currentTheme !== 'dark'
                 ? 'bg-white text-zinc-900 border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
                 : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/10'
             }`}
@@ -84,7 +86,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             type="button"
             onClick={() => onSelectTheme('dark')}
             className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-              formData.theme === 'dark'
+              currentTheme === 'dark'
                 ? 'bg-[#18181c] text-white border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
                 : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/10'
             }`}
@@ -233,6 +235,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
         syncError={syncError}
         testStatus={testStatus}
         modelList={modelList}
+        onSelectRoutingMode={(routingMode) => setFormData((prev) => ({ ...prev, routingMode }))}
       />
     </div>
   );

@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import { STORAGE_KEYS } from './services/storageKeys';
 import { buildDocumentTitle } from './utils/documentTitle';
+import * as geminiApi from './services/geminiApi';
 
 describe('App boot smoke test', () => {
   beforeEach(() => {
@@ -62,6 +63,70 @@ describe('App boot smoke test', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /New chat/i }));
     expect(document.title).toBe('Syntax');
+  });
+
+  it('keeps dark mode active on first boot after switching to dark, entering a key, and completing connection', async () => {
+    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection').mockResolvedValue({
+      success: true,
+      unverified: false,
+      message: 'Connected - Active engine: Gemini 3.5 Flash Lite',
+      models: [
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          badge: 'Newest',
+          description: 'Fast model',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast responses',
+          unverified: false,
+        },
+      ],
+    });
+    const syncSpy = vi.spyOn(geminiApi, 'syncLiveModelsWithGoogle').mockResolvedValue({
+      hasChanges: false,
+      updatedModels: [
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          badge: 'Newest',
+          description: 'Fast model',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast responses',
+          unverified: false,
+        },
+      ],
+      newModelsDetected: [],
+      deletedModelsDetected: [],
+      unverified: false,
+    });
+
+    try {
+      render(<App />);
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+      // Switch to Dark mode on first visit via header toggle
+      fireEvent.click(screen.getByTitle('Switch to dark mode'));
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+      // Open Settings, enter API key, test, and save
+      fireEvent.click(screen.getByRole('button', { name: /^Settings$/i }));
+      fireEvent.change(screen.getByPlaceholderText('AIzaSy...'), {
+        target: { value: 'AIzaFirstVisitDarkModeKey' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Test key/i }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Connected/i })).toBeInTheDocument();
+      });
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || '{}').theme).toBe('dark');
+    } finally {
+      testSpy.mockRestore();
+      syncSpy.mockRestore();
+    }
   });
 });
 

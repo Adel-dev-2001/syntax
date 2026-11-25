@@ -957,4 +957,95 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(res.switchedReason).toBe('overload');
     expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
   });
+
+  it('in Fast & Stable (balanced) mode, keeps #1 flagship on paid keys and pivots directly to fast high-quota Flash-Lite on free keys', async () => {
+    const catalog = [
+      {
+        id: 'gemini-4-carbon',
+        name: 'Gemini 4 Carbon',
+        description: 'Flagship',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+      {
+        id: 'gemini-4-argon',
+        name: 'Gemini 4 Argon',
+        description: 'Paid',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+      {
+        id: 'gemini-4-hydrogen',
+        name: 'Gemini 4 Hydrogen',
+        description: 'Free heavy',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+      {
+        id: 'gemini-3.5-flash-lite',
+        name: 'Gemini 3.5 Flash Lite',
+        description: 'Fast 500 RPD',
+        badge: 'Lite',
+        maxTokens: 1_048_576,
+        recommendedFor: 'Fast',
+      },
+      {
+        id: 'gemini-3-flash-preview',
+        name: 'Gemini 3 Flash Preview',
+        description: 'Fast Flash',
+        badge: 'Preview',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+    ];
+
+    const probedFreeIds: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        const match = /models\/([^/:]+):/.exec(url);
+        const id = match?.[1] || '';
+        probedFreeIds.push(id);
+        if (id === 'gemini-4-carbon') {
+          return new Response(JSON.stringify({ error: { message: 'Quota exceeded, limit: 0' } }), {
+            status: 429,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+
+    const freeRes = await verifyCandidatesLazy(catalog, 'AIzaBalancedFreeKey', 'balanced');
+    expect(freeRes.verified).toBe(true);
+    // Only 2 probes: 4-carbon (limit: 0) -> jumps straight to 3.5-flash-lite (200 OK)!
+    expect(probedFreeIds).toEqual(['gemini-4-carbon', 'gemini-3.5-flash-lite']);
+    expect(freeRes.models[0].id).toBe('gemini-3.5-flash-lite');
+    expect(freeRes.models[1].id).toBe('gemini-3-flash-preview');
+
+    // Paid key confirms #1 gemini-4-carbon on the very first probe without pivoting.
+    const probedPaidIds: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        const match = /models\/([^/:]+):/.exec(url);
+        probedPaidIds.push(match?.[1] || '');
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+
+    const paidRes = await verifyCandidatesLazy(catalog, 'AIzaBalancedPaidKey', 'balanced');
+    expect(paidRes.verified).toBe(true);
+    expect(probedPaidIds).toEqual(['gemini-4-carbon']);
+    expect(paidRes.models[0].id).toBe('gemini-4-carbon');
+  });
 });

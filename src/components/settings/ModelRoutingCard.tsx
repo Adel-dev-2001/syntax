@@ -1,11 +1,6 @@
 import React from 'react';
-import { AlertCircle, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
-import {
-  hasDailyQuotaHitToday,
-  isModelInCooldown,
-  isModelOverloaded,
-} from '../../services/geminiApi';
-import { AppSettings, GeminiModelInfo, ModelSyncError } from '../../types/chat';
+import { AlertCircle, RefreshCw, Sparkles, WifiOff, Zap } from 'lucide-react';
+import { AppSettings, GeminiModelInfo, ModelRoutingMode, ModelSyncError } from '../../types/chat';
 
 interface ModelRoutingCardProps {
   formData: AppSettings;
@@ -15,11 +10,12 @@ interface ModelRoutingCardProps {
   syncError: ModelSyncError | null;
   testStatus: 'idle' | 'testing' | 'success' | 'error';
   modelList: GeminiModelInfo[];
+  onSelectRoutingMode?: (mode: ModelRoutingMode) => void;
 }
 
 /**
- * Displays live model verification state, active verified/unverified model card,
- * and priority failover chain with cooldown indicators.
+ * Displays a calm, minimal Google Gemini engine status card and routing mode selector
+ * while keeping multi-model automatic failover running silently under the hood.
  */
 export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
   formData,
@@ -29,9 +25,11 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
   syncError,
   testStatus,
   modelList,
+  onSelectRoutingMode,
 }) => {
   const trimmedInputKey = formData.apiKey.trim();
   const trimmedSavedKey = savedApiKey.trim();
+  const routingMode: ModelRoutingMode = formData.routingMode === 'latest' ? 'latest' : 'balanced';
   const isUntestedEditedKey =
     trimmedInputKey.length > 0 &&
     trimmedInputKey !== trimmedSavedKey &&
@@ -78,10 +76,10 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
-            Automatic model routing
+            Google Gemini engine
           </span>
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Selects the highest verified model for your key (free or paid) with failover
+            Selects a responsive verified model automatically with silent failover
           </span>
         </div>
         {showModelStatus && (
@@ -90,6 +88,36 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
           </span>
         )}
       </div>
+
+      {onSelectRoutingMode && (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onSelectRoutingMode('balanced')}
+            className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer ${
+              routingMode === 'balanced'
+                ? 'bg-white dark:bg-[#18181c] text-zinc-900 dark:text-white border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
+                : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/10'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Fast & Stable</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectRoutingMode('latest')}
+            className={`flex items-center justify-center gap-1.5 p-2 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer ${
+              routingMode === 'latest'
+                ? 'bg-white dark:bg-[#18181c] text-zinc-900 dark:text-white border-indigo-500 ring-2 ring-indigo-500/20 shadow-sm'
+                : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/10'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Latest First</span>
+          </button>
+        </div>
+      )}
 
       {isSyncingInitialModels ? (
         <div className="p-3.5 rounded-xl bg-indigo-500/5 dark:bg-indigo-500/10 border border-indigo-500/20 flex items-center gap-3">
@@ -101,7 +129,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
               Connecting to Google Gemini...
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Verifying your API key and discovering available live models.
+              Verifying your API key and preparing the active engine.
             </div>
           </div>
         </div>
@@ -142,13 +170,12 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
             <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
             <span>
               {isUntestedEditedKey
-                ? 'API key updated — click "Test key" to connect'
+                ? 'API key updated - click "Test key" to connect'
                 : 'Enter your API key above and click "Test key"'}
             </span>
           </div>
           <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-            Syntax verifies available Google Gemini models against your key and selects the newest
-            working model automatically.
+            Syntax connects directly to Google Gemini and manages model selection automatically.
           </p>
         </div>
       ) : (
@@ -179,7 +206,8 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                     />
                   </div>
                   <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    {activeObj.id} - Active ({activeObj.badge})
+                    {activeObj.id}
+                    {modelList.length > 1 ? ` - ${modelList.length} models ready` : ''}
                   </div>
                 </div>
               </div>
@@ -201,57 +229,10 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
             )}
           </div>
 
-          {!isSyncingInitialModels && showModelStatus && modelList.length > 1 && (
-            <div className="space-y-1.5 pt-0.5">
-              <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 dark:text-zinc-500">
-                Failover chain ({modelList.length} models, auto-recovery)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {modelList.map((m, idx) => {
-                  const isCurrent = m.id === (formData.selectedModel || modelList[0].id);
-                  const dailyExhausted = hasDailyQuotaHitToday(m.id);
-                  const overloaded = !dailyExhausted && isModelOverloaded(m.id);
-                  const cooling = dailyExhausted || overloaded || isModelInCooldown(m.id);
-                  const statusLabel = dailyExhausted
-                    ? 'Daily limit reached - resets at midnight PT'
-                    : overloaded
-                      ? 'Temporarily busy on Google servers (503) - recovers automatically'
-                      : cooling
-                        ? 'Temporary cooldown'
-                        : isCurrent
-                          ? 'Active'
-                          : 'Standby';
-                  const badgeText = dailyExhausted
-                    ? '(Daily limit)'
-                    : overloaded
-                      ? '(Busy)'
-                      : '(Cooldown)';
-                  return (
-                    <span
-                      key={m.id}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-medium border ${
-                        cooling
-                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                          : isCurrent
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                            : 'bg-white dark:bg-[#121216] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10'
-                      }`}
-                      title={`${m.id} (${statusLabel}) - ${m.description}`}
-                    >
-                      <span className="font-mono text-[9.5px] opacity-70">#{idx + 1}</span>
-                      <span>{m.name}</span>
-                      {cooling && <span className="text-[9px] opacity-80">{badgeText}</span>}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            When the active model hits a rate limit, Syntax switches to the next available model and
-            restores higher-priority models after cooldown or daily quota reset at midnight Pacific
-            Time (PT).
+            {routingMode === 'balanced'
+              ? 'Fast & Stable selects responsive, high-availability models on free keys and flagship models on paid keys, switching automatically in the background if a server is busy.'
+              : 'Latest First always prioritizes the newest Google Gemini release on your key and falls back seamlessly during temporary high demand or rate limits.'}
           </p>
         </>
       )}

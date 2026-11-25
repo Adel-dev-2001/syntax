@@ -53,6 +53,16 @@ export function useSettings() {
     });
   }, []);
 
+  const handleSetTheme = useCallback(
+    (theme: 'light' | 'dark') => {
+      setAndPersistSettings((prev) => ({
+        ...prev,
+        theme,
+      }));
+    },
+    [setAndPersistSettings]
+  );
+
   const handleToggleTheme = useCallback(() => {
     setAndPersistSettings((prev) => ({
       ...prev,
@@ -65,6 +75,7 @@ export function useSettings() {
     settingsRef,
     setSettingsDirectly: setSettings,
     setAndPersistSettings,
+    handleSetTheme,
     handleToggleTheme,
   };
 }

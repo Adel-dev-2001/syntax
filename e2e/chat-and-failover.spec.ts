@@ -182,6 +182,7 @@ test.describe('Theme, onboarding, key auth, streaming, error retry, and failover
     await page.getByTitle('Send message').click();
 
     await expect(page.getByText('Answered smoothly by Flash-Lite backup.')).toBeVisible();
-    await expect(page.getByText('Rate limit failover')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Gemini 2\.5 Flash-Lite/i })).toBeVisible();
+    await expect(page.getByText('Rate limit failover')).toHaveCount(0);
   });
 });

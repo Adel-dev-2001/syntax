@@ -11,22 +11,16 @@ interface UseChatNotificationsParams {
 }
 
 /**
- * Emits quota/safety/failover toast notifications for Gemini responses and
- * synchronizes the active model selection when failover or recovery occurs.
+ * Synchronizes active model state silently after seamless background failover or recovery
+ * and surfaces only actionable alerts (safety filters or full quota exhaustion).
  */
 export function useChatNotifications({
-  availableModelsRef,
+  availableModelsRef: _availableModelsRef,
   settingsRef,
   setAndPersistSettings,
   addToast,
 }: UseChatNotificationsParams) {
-  const resolveModelName = useCallback(
-    (id?: string) => {
-      if (!id) return 'model';
-      return availableModelsRef.current.find((m) => m.id === id)?.name || id;
-    },
-    [availableModelsRef]
-  );
+  void _availableModelsRef;
 
   return useCallback(
     (response: GeminiChatResponse) => {
@@ -42,30 +36,6 @@ export function useChatNotifications({
           'Safety filter triggered',
           'This response was filtered by Google AI safety guidelines.'
         );
-      } else if (response.switchedReason === 'quota') {
-        addToast(
-          'quota',
-          'Rate limit failover',
-          `Quota limit reached on ${resolveModelName(response.switchedFrom)}. Switched automatically to ${resolveModelName(response.modelUsed)}.`
-        );
-      } else if (response.switchedReason === 'overload') {
-        addToast(
-          'info',
-          'High demand failover',
-          `${resolveModelName(response.switchedFrom)} is temporarily busy on Google servers (503). Switched automatically to ${resolveModelName(response.modelUsed)}.`
-        );
-      } else if (response.switchedReason === 'deprecated') {
-        addToast(
-          'warning',
-          'Model unavailable',
-          `${resolveModelName(response.switchedFrom)} was unavailable on Google servers. Routed automatically to ${resolveModelName(response.modelUsed)}.`
-        );
-      } else if (response.switchedReason === 'recovered') {
-        addToast(
-          'success',
-          'Latest model restored',
-          `${resolveModelName(response.modelUsed)} is available again. Switched back from ${resolveModelName(response.switchedFrom)}.`
-        );
       }
 
       if (
@@ -76,6 +46,6 @@ export function useChatNotifications({
         setAndPersistSettings((prev) => ({ ...prev, selectedModel: response.modelUsed! }));
       }
     },
-    [addToast, resolveModelName, setAndPersistSettings, settingsRef]
+    [addToast, setAndPersistSettings, settingsRef]
   );
 }

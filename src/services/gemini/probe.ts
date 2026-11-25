@@ -1,4 +1,4 @@
-import { GeminiModelInfo } from '../../types/chat';
+import { GeminiModelInfo, ModelRoutingMode } from '../../types/chat';
 import { geminiFetch } from './client';
 import {
   PROBE_BATCH_DELAY_MS,
@@ -147,17 +147,53 @@ export async function probeSingleCandidate(
   }
 }
 
+function isLikelyPaidTier(id: string): boolean {
+  if (detectModelTier(id) === 'pro') return true;
+  const segments = id.toLowerCase().split('-');
+  return segments.includes('carbon') || segments.includes('argon') || segments.includes('neon');
+}
+
+function isFastStableFlash(id: string): boolean {
+  const tier = detectModelTier(id);
+  if (tier !== 'flash') return false;
+  const parsed = parseModelVersion(id);
+  return parsed !== null && (parsed.major < 3 || (parsed.major === 3 && parsed.minor === 0));
+}
+
+function orderBalancedFreeCandidates(models: GeminiModelInfo[]): GeminiModelInfo[] {
+  const lite: GeminiModelInfo[] = [];
+  const fastFlash: GeminiModelInfo[] = [];
+  const reasoningFree: GeminiModelInfo[] = [];
+  const paidOrOther: GeminiModelInfo[] = [];
+
+  for (const m of models) {
+    if (isLikelyPaidTier(m.id)) {
+      paidOrOther.push(m);
+    } else if (detectModelTier(m.id) === 'flash-lite') {
+      lite.push(m);
+    } else if (isFastStableFlash(m.id)) {
+      fastFlash.push(m);
+    } else {
+      reasoningFree.push(m);
+    }
+  }
+
+  return [...lite, ...fastFlash, ...reasoningFree, ...paidOrOther];
+}
+
 export async function verifyCandidatesLazy(
   candidates: GeminiModelInfo[],
-  apiKey: string
+  apiKey: string,
+  routingMode: ModelRoutingMode = 'latest'
 ): Promise<LazyVerificationResult> {
-  const probePool = candidates.slice(0, VERIFICATION_MAX_PROBES);
+  let probeQueue = candidates.slice(0, VERIFICATION_MAX_PROBES);
   const rankedOutcomes: CandidateProbeOutcome[] = [];
   const okIds = new Set<string>();
   let confirmedCount = 0;
   let probedCount = 0;
+  let reorderedForBalancedFree = false;
 
-  for (let i = 0; i < probePool.length; i += PROBE_CONCURRENCY) {
+  for (let i = 0; i < probeQueue.length; i += PROBE_CONCURRENCY) {
     if (okIds.size >= VERIFICATION_LIVE_TARGET) {
       break;
     }
@@ -166,7 +202,7 @@ export async function verifyCandidatesLazy(
       await sleep(PROBE_BATCH_DELAY_MS);
     }
 
-    const batch = probePool.slice(i, i + PROBE_CONCURRENCY);
+    const batch = probeQueue.slice(i, i + PROBE_CONCURRENCY);
     probedCount = i + batch.length;
     const outcomes = await Promise.all(
       batch.map((candidate) => probeSingleCandidate(candidate, apiKey))
@@ -179,6 +215,17 @@ export async function verifyCandidatesLazy(
         confirmedCount += 1;
       } else if (outcome.status === 'rate_limited') {
         confirmedCount += 1;
+      } else if (
+        routingMode === 'balanced' &&
+        !reorderedForBalancedFree &&
+        (outcome.status === 'zero_quota' || outcome.status === 'overloaded')
+      ) {
+        // Free key or congested top model in Fast & Stable mode: pivot remaining queue to
+        // high-quota Flash-Lite and fast Flash models immediately instead of chaining 429/503s.
+        reorderedForBalancedFree = true;
+        const alreadyProbed = probeQueue.slice(0, probedCount);
+        const remainingOrdered = orderBalancedFreeCandidates(probeQueue.slice(probedCount));
+        probeQueue = [...alreadyProbed, ...remainingOrdered];
       }
     }
   }
@@ -191,8 +238,6 @@ export async function verifyCandidatesLazy(
     };
   }
 
-  // Keep probed usable models in canonical rank order, followed by remaining live-catalog
-  // standby models so we stop at the first live 200 OK model without burning quota across the list.
   const usableModels: GeminiModelInfo[] = [];
   const unknownModels: GeminiModelInfo[] = [];
   let sawZeroQuota = false;
@@ -210,19 +255,31 @@ export async function verifyCandidatesLazy(
     }
   }
 
-  const remainingStandby: GeminiModelInfo[] =
-    okIds.size > 0 ? candidates.slice(probedCount).map((m) => ({ ...m, unverified: false })) : [];
+  const remainingPool =
+    okIds.size > 0
+      ? [...probeQueue.slice(probedCount), ...candidates.slice(VERIFICATION_MAX_PROBES)].map(
+          (m) => ({ ...m, unverified: false })
+        )
+      : [];
 
-  // If paid tiers already returned limit: 0 on this key, keep free-friendly Flash/Lite standby
-  // models ahead of remaining Pro models so fast free backups stay inside the failover chain.
-  const standbyModels = sawZeroQuota
+  const standbyModels =
+    sawZeroQuota && !reorderedForBalancedFree
+      ? [
+          ...remainingPool.filter((m) => detectModelTier(m.id) !== 'pro'),
+          ...remainingPool.filter((m) => detectModelTier(m.id) === 'pro'),
+        ]
+      : remainingPool;
+
+  // In balanced mode after pivoting to a fast responsive model, place confirmed live 200 OK
+  // ahead of any busy 503 model so subsequent turns stay fast without retrying congested models.
+  const orderedUsable = reorderedForBalancedFree
     ? [
-        ...remainingStandby.filter((m) => detectModelTier(m.id) !== 'pro'),
-        ...remainingStandby.filter((m) => detectModelTier(m.id) === 'pro'),
+        ...usableModels.filter((m) => okIds.has(m.id)),
+        ...usableModels.filter((m) => !okIds.has(m.id)),
       ]
-    : remainingStandby;
+    : usableModels;
 
-  const combined = [...usableModels, ...standbyModels, ...unknownModels].slice(
+  const combined = [...orderedUsable, ...standbyModels, ...unknownModels].slice(
     0,
     VERIFICATION_TARGET_COUNT
   );

@@ -31,7 +31,8 @@ export const App: React.FC = () => {
   const { toasts, addToast, dismissToast } = useToasts();
   useOnlineStatus(addToast);
 
-  const { settings, settingsRef, setAndPersistSettings, handleToggleTheme } = useSettings();
+  const { settings, settingsRef, setAndPersistSettings, handleSetTheme, handleToggleTheme } =
+    useSettings();
 
   const {
     sessions,
@@ -63,6 +64,7 @@ export const App: React.FC = () => {
     syncError,
   } = useModelSync({
     apiKey: settings.apiKey,
+    routingMode: settings.routingMode || 'balanced',
     settingsRef,
     setAndPersistSettings,
     addToast,
@@ -135,9 +137,7 @@ export const App: React.FC = () => {
   );
   const activeMessageCount = displayMessages.length;
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
   useEffect(() => {
     scrollToBottom();
@@ -290,35 +290,35 @@ export const App: React.FC = () => {
         isSyncingModels={isSyncingModels}
         syncError={syncError}
         onNotify={addToast}
-        onThemeChange={(theme) => setAndPersistSettings((prev) => ({ ...prev, theme }))}
+        onThemeChange={handleSetTheme}
         onSave={(newSettings, saveOptions) => {
           const trimmedNewKey = newSettings.apiKey.trim();
           const keyChanged = trimmedNewKey !== settings.apiKey.trim();
+          const routingChanged =
+            (newSettings.routingMode || 'balanced') !== (settings.routingMode || 'balanced');
 
           if (!trimmedNewKey) {
             clearAllModelCooldowns();
             clearVerifiedModelsCache();
             setAvailableModels(DEFAULT_FREE_MODELS);
-            setAndPersistSettings({
+            setAndPersistSettings((prev) => ({
               ...newSettings,
+              theme: prev.theme || 'light',
               apiKey: '',
               selectedModel: DEFAULT_FREE_MODELS[0].id,
-            });
+            }));
             return;
           }
 
-          if (keyChanged && !saveOptions?.verifiedByTest) {
+          if ((keyChanged || routingChanged) && !saveOptions?.verifiedByTest) {
             clearAllModelCooldowns();
             clearVerifiedModelsCache();
             setAvailableModels(DEFAULT_FREE_MODELS);
           } else {
             const cachedNow = getCachedAvailableModels();
-            if (cachedNow.length > 0) {
-              setAvailableModels(cachedNow);
-            }
+            if (cachedNow.length > 0) setAvailableModels(cachedNow);
           }
-
-          setAndPersistSettings(newSettings);
+          setAndPersistSettings((prev) => ({ ...newSettings, theme: prev.theme || 'light' }));
         }}
         onClearConversations={() => {
           StorageService.clearConversations();

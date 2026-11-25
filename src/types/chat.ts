@@ -60,10 +60,13 @@ export interface MemoryItem {
   createdAt: number;
 }
 
+export type ModelRoutingMode = 'balanced' | 'latest';
+
 export interface AppSettings {
   apiKey: string;
   rememberApiKey?: boolean;
   selectedModel: string;
+  routingMode?: ModelRoutingMode;
   temperature: number;
   customSystemPrompt: string;
   selectedPersonaId?: string;

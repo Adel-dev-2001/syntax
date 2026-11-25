@@ -39,7 +39,6 @@ export function useSettingsModalState({
   const [activeTab, setActiveTab] = useState<SettingsTabType>('general');
   const [formData, setFormDataState] = useState<AppSettings>(settings);
   const formDataRef = useRef<AppSettings>(formData);
-  const prevSettingsThemeRef = useRef(settings.theme || 'light');
 
   const setFormData = useCallback((action: SetStateAction<AppSettings>) => {
     setFormDataState((prev) => {
@@ -85,7 +84,6 @@ export function useSettingsModalState({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true;
       setConfirmDialog(null);
-      prevSettingsThemeRef.current = settings.theme || 'light';
 
       const targetModel =
         settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
@@ -94,7 +92,7 @@ export function useSettingsModalState({
 
       setFormData({
         ...settings,
-        theme: settings.theme || 'light',
+        routingMode: settings.routingMode === 'latest' ? 'latest' : 'balanced',
         rememberApiKey: settings.rememberApiKey ?? DEFAULT_REMEMBER_API_KEY,
         selectedModel: targetModel,
         memoryItems: settings.memoryItems || [],
@@ -104,14 +102,6 @@ export function useSettingsModalState({
       setProbeReturnedUnverified(false);
       setEditingMemoryId(null);
       return;
-    }
-
-    const incomingTheme = settings.theme || 'light';
-    if (incomingTheme !== prevSettingsThemeRef.current) {
-      prevSettingsThemeRef.current = incomingTheme;
-      setFormData((prev) =>
-        prev.theme === incomingTheme ? prev : { ...prev, theme: incomingTheme }
-      );
     }
 
     if (settings.selectedModel) {
@@ -134,8 +124,6 @@ export function useSettingsModalState({
   }, [isOpen, onClose]);
 
   const handleSelectTheme = (theme: 'light' | 'dark') => {
-    prevSettingsThemeRef.current = theme;
-    setFormData((prev) => ({ ...prev, theme }));
     onThemeChange?.(theme);
   };
 
@@ -153,6 +141,7 @@ export function useSettingsModalState({
 
   const handleTestApiKey = async () => {
     const key = formDataRef.current.apiKey.trim();
+    const activeRoutingMode = formDataRef.current.routingMode === 'latest' ? 'latest' : 'balanced';
     if (!key) {
       setProbeReturnedUnverified(false);
       setTestStatus('error');
@@ -170,7 +159,8 @@ export function useSettingsModalState({
     }
 
     const keyChanged = key !== settings.apiKey.trim();
-    if (keyChanged) {
+    const routingChanged = activeRoutingMode !== (settings.routingMode || 'balanced');
+    if (keyChanged || routingChanged) {
       clearVerifiedModelsCache();
       clearAllModelCooldowns();
     } else {
@@ -184,7 +174,7 @@ export function useSettingsModalState({
     setTestMessage('Connecting to Google AI Studio and checking available models...');
 
     try {
-      const result = await testGeminiConnection(key);
+      const result = await testGeminiConnection(key, activeRoutingMode);
 
       if (result.models && result.models.length > 0) {
         setModelList(result.models);
@@ -199,6 +189,7 @@ export function useSettingsModalState({
         const mergedSettings: AppSettings = {
           ...latestForm,
           apiKey: key,
+          routingMode: activeRoutingMode,
           selectedModel: updatedSelectedModel,
         };
         setProbeReturnedUnverified(false);

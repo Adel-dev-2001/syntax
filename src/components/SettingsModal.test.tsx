@@ -90,7 +90,7 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
     fireEvent.change(apiInput, { target: { value: 'AIzaJustPastedNotTestedYet' } });
 
     expect(screen.queryByText('Unverified')).not.toBeInTheDocument();
-    expect(screen.getByText(/API key updated — click "Test key" to connect/i)).toBeInTheDocument();
+    expect(screen.getByText(/API key updated - click "Test key" to connect/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Data controls/i }));
     fireEvent.click(screen.getByRole('button', { name: /^Clear history$/i }));
@@ -388,8 +388,11 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
             setSettings((prev) => ({ ...prev, theme }));
           }}
           onSave={(next) => {
-            savedThemes.push(next.theme || 'light');
-            setSettings(next);
+            setSettings((prev) => {
+              const preserved = prev.theme || 'light';
+              savedThemes.push(preserved);
+              return { ...next, theme: preserved };
+            });
           }}
           onClearConversations={() => {}}
           settings={settings}

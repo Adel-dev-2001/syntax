@@ -48,6 +48,12 @@ export function useChatNotifications({
           'Rate limit failover',
           `Quota limit reached on ${resolveModelName(response.switchedFrom)}. Switched automatically to ${resolveModelName(response.modelUsed)}.`
         );
+      } else if (response.switchedReason === 'overload') {
+        addToast(
+          'info',
+          'High demand failover',
+          `${resolveModelName(response.switchedFrom)} is temporarily busy on Google servers (503). Switched automatically to ${resolveModelName(response.modelUsed)}.`
+        );
       } else if (response.switchedReason === 'deprecated') {
         addToast(
           'warning',
@@ -58,7 +64,7 @@ export function useChatNotifications({
         addToast(
           'success',
           'Latest model restored',
-          `Quota recovered on ${resolveModelName(response.modelUsed)}. Switched back from ${resolveModelName(response.switchedFrom)}.`
+          `${resolveModelName(response.modelUsed)} is available again. Switched back from ${resolveModelName(response.switchedFrom)}.`
         );
       }
 

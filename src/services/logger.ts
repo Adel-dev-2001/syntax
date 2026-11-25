@@ -1,4 +1,5 @@
-const SENSITIVE_PATTERN = /(AIza[0-9A-Za-z_-]{20,}|([?&])key=[^&\s]+|x-goog-api-key:\s*\S+)/gi;
+const SENSITIVE_PATTERN =
+  /(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{20,}|([?&])key=[^&\s]+|x-goog-api-key:\s*\S+)/gi;
 
 function redact(input: unknown): unknown {
   if (typeof input !== 'string') return input;

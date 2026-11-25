@@ -1,6 +1,6 @@
 import { ChatMessage } from '../../types/chat';
 import { geminiFetch } from './client';
-import { CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
+import { CHAT_OVERLOAD_RETRY_DELAY_MS, CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
 import { clearModelCooldown, isModelInCooldown, recordModelCooldown } from './cooldowns';
 import { getCachedAvailableModels, pruneUnavailableCachedModel } from './discovery';
 import {
@@ -83,21 +83,19 @@ function buildChatRequestBody(
   return {
     contents,
     generationConfig: {
-      // Omit maxOutputTokens on Gemini 3+ so Google uses each model's full native output limit
-      // (preventing mid-answer truncation when thinking and visible output share one budget).
+      // Omit maxOutputTokens on Gemini 3+ so Google applies each model's full native output ceiling.
       ...(isGen3OrNewer ? {} : { maxOutputTokens: 8192 }),
-      // Gemini 4+ models ignore/reject legacy sampling params like temperature and default to
-      // slow high-depth reasoning unless thinkingLevel is set to low for responsive chat.
+      // Gemini 4+ omits legacy temperature and uses thinkingLevel: 'low' for responsive chat.
       ...(isGen4OrNewer ? {} : { temperature }),
       ...(isGen4OrNewer && includeThinkingConfig
         ? { thinkingConfig: { thinkingLevel: 'low' } }
         : {}),
     },
-    systemInstruction: {
-      parts: [{ text: fullSystemText }],
-    },
+    systemInstruction: { parts: [{ text: fullSystemText }] },
   };
 }
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): void {
   if (isZeroQuotaMessage(payload)) {
@@ -131,13 +129,9 @@ export async function sendGeminiChat({
 
   const cachedModels = getCachedAvailableModels();
   const baseModels = cachedModels.length > 0 ? cachedModels : SEED_MODELS;
-  // Always evaluate in canonical priority order so higher-ranked models automatically recover
-  // as soon as their cooldown expires instead of remaining stuck on a lower fallback model.
   const orderedIds = orderFailoverModels(baseModels);
   const requestedModel = model && orderedIds.includes(model) ? model : orderedIds[0];
   const requestedIdx = requestedModel ? orderedIds.indexOf(requestedModel) : 0;
-
-  // Try non-cooldown candidates first, then fall back to cooldown models only if none remain.
   const readyIds = orderedIds.filter((id) => !isModelInCooldown(id));
   const coolingIds = orderedIds.filter((id) => isModelInCooldown(id));
   const candidatesToTry = readyIds.length > 0 ? [...readyIds, ...coolingIds] : orderedIds;
@@ -148,7 +142,7 @@ export async function sendGeminiChat({
   );
   const contents = buildGeminiContents(messages);
   let lastError: GeminiError | null = null;
-  let lastSwitchReason: 'quota' | 'deprecated' | undefined = bypassedPrimaryOnCooldown
+  let lastSwitchReason: 'quota' | 'overload' | 'deprecated' | undefined = bypassedPrimaryOnCooldown
     ? 'quota'
     : undefined;
 
@@ -199,14 +193,20 @@ export async function sendGeminiChat({
 
     let response: Response;
     try {
-      response = await executeRequest(sentThinkingConfig);
-      if (response.status === 400 && sentThinkingConfig) {
+      let useThinking = sentThinkingConfig;
+      response = await executeRequest(useThinking);
+      if (response.status === 400 && useThinking) {
+        useThinking = false;
         response = await executeRequest(false);
+      }
+      if (response.status === 503) {
+        await wait(CHAT_OVERLOAD_RETRY_DELAY_MS);
+        response = await executeRequest(useThinking);
       }
     } catch (err: unknown) {
       if (err instanceof GeminiError && /timed out/i.test(err.message)) {
         recordModelCooldown(activeModel);
-        lastSwitchReason = 'quota';
+        lastSwitchReason = 'overload';
       }
       lastError =
         err instanceof GeminiError
@@ -241,7 +241,7 @@ export async function sendGeminiChat({
 
       if (response.status === 503) {
         recordModelCooldown(activeModel);
-        lastSwitchReason = 'quota';
+        lastSwitchReason = 'overload';
         lastError = classified;
         continue;
       }
@@ -282,10 +282,11 @@ export async function sendGeminiChat({
         }
         if (err instanceof GeminiError && err.kind === 'quota') {
           applyQuotaAction(activeModel, err.payload);
+          lastSwitchReason = 'quota';
         } else {
           recordModelCooldown(activeModel);
+          lastSwitchReason = 'overload';
         }
-        lastSwitchReason = 'quota';
         lastError =
           err instanceof GeminiError
             ? err

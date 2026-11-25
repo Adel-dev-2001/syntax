@@ -896,4 +896,69 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(isModelInCooldown('gemini-3.5-flash-lite')).toBe(false);
     expect(hasDailyQuotaHitToday('gemini-3.8-flash')).toBe(true);
   });
+
+  it('retries chat HTTP 503 high-demand spikes once and reports overload rather than quota failover', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-4-hydrogen',
+          name: 'Gemini 4 Hydrogen',
+          description: 'Primary',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-3.6-flash',
+          name: 'Gemini 3.6 Flash',
+          description: 'Backup',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ])
+    );
+
+    let hydrogenCalls = 0;
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('gemini-4-hydrogen')) {
+        hydrogenCalls += 1;
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 503,
+              message: 'This model is currently experiencing high demand.',
+              status: 'UNAVAILABLE',
+            },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: { parts: [{ text: 'Answered by Gemini 3.6 Flash' }] },
+              finishReason: 'STOP',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendGeminiChat({
+      apiKey: 'AIzaOverloadSwitchTestKey',
+      model: 'gemini-4-hydrogen',
+      messages: [{ id: 'u1', role: 'user', content: 'Hello', timestamp: 1000 }],
+      stream: false,
+    });
+
+    expect(hydrogenCalls).toBe(2);
+    expect(res.modelUsed).toBe('gemini-3.6-flash');
+    expect(res.switchedFrom).toBe('gemini-4-hydrogen');
+    expect(res.switchedReason).toBe('overload');
+  });
 });

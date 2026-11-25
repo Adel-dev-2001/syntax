@@ -1,6 +1,6 @@
 import { ChatMessage } from '../../types/chat';
 import { geminiFetch } from './client';
-import { CHAT_OVERLOAD_RETRY_DELAY_MS, CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
+import { CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
 import { clearModelCooldown, isModelInCooldown, recordModelCooldown } from './cooldowns';
 import { getCachedAvailableModels, pruneUnavailableCachedModel } from './discovery';
 import {
@@ -94,8 +94,6 @@ function buildChatRequestBody(
     systemInstruction: { parts: [{ text: fullSystemText }] },
   };
 }
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): void {
   if (isZeroQuotaMessage(payload)) {
@@ -193,15 +191,9 @@ export async function sendGeminiChat({
 
     let response: Response;
     try {
-      let useThinking = sentThinkingConfig;
-      response = await executeRequest(useThinking);
-      if (response.status === 400 && useThinking) {
-        useThinking = false;
+      response = await executeRequest(sentThinkingConfig);
+      if (response.status === 400 && sentThinkingConfig) {
         response = await executeRequest(false);
-      }
-      if (response.status === 503) {
-        await wait(CHAT_OVERLOAD_RETRY_DELAY_MS);
-        response = await executeRequest(useThinking);
       }
     } catch (err: unknown) {
       if (err instanceof GeminiError && /timed out/i.test(err.message)) {

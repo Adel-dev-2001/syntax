@@ -520,7 +520,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(probeCalls).toBe(2);
   });
 
-  it('retries transient 503 high-demand spikes once and preserves still-overloaded top models on cooldown for auto-recovery', async () => {
+  it('fails over immediately on 503 high-demand spikes without duplicate quota burn and preserves overloaded top models for auto-recovery', async () => {
     const attempts: Record<string, number> = {};
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('gemini-4-argon')) {
@@ -538,12 +538,6 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       }
       if (url.includes('gemini-3.8-flash')) {
         attempts.flash38 = (attempts.flash38 || 0) + 1;
-        if (attempts.flash38 === 1) {
-          return new Response(JSON.stringify({ error: { message: 'High demand (503).' } }), {
-            status: 503,
-            headers: { 'Content-Type': 'application/json' },
-          });
-        }
         return new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -594,8 +588,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       'AIzaOverloadKey'
     );
 
-    expect(attempts.hydrogen).toBe(2);
-    expect(attempts.flash38).toBe(2);
+    expect(attempts.hydrogen).toBe(1);
+    expect(attempts.flash38).toBe(1);
     expect(verification.verified).toBe(true);
     expect(verification.models.map((m) => m.id)).toEqual([
       'gemini-4-hydrogen',
@@ -898,7 +892,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(hasDailyQuotaHitToday('gemini-3.8-flash')).toBe(true);
   });
 
-  it('retries chat HTTP 503 high-demand spikes once and reports overload rather than quota failover', async () => {
+  it('fails over immediately on chat HTTP 503 high-demand spikes without burning duplicate quota and reports overload rather than quota failover', async () => {
     localStorage.setItem(
       STORAGE_KEYS.LIVE_MODELS,
       JSON.stringify([
@@ -957,7 +951,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       stream: false,
     });
 
-    expect(hydrogenCalls).toBe(2);
+    expect(hydrogenCalls).toBe(1);
     expect(res.modelUsed).toBe('gemini-3.6-flash');
     expect(res.switchedFrom).toBe('gemini-4-hydrogen');
     expect(res.switchedReason).toBe('overload');

@@ -3,7 +3,6 @@ import { geminiFetch } from './client';
 import {
   PROBE_BATCH_DELAY_MS,
   PROBE_CONCURRENCY,
-  PROBE_OVERLOAD_RETRY_DELAY_MS,
   PROBE_TIMEOUT_MS,
   SEED_MODELS,
   VERIFICATION_LIVE_TARGET,
@@ -95,12 +94,6 @@ export async function probeSingleCandidate(
       useThinkingConfig = false;
       probeMaxTokens = 16;
       response = await sendProbeRequest(model.id, apiKey, false, probeMaxTokens);
-    }
-
-    // Retry once after a brief delay on transient Google 503 high-demand spikes.
-    if (response.status === 503) {
-      await sleep(PROBE_OVERLOAD_RETRY_DELAY_MS);
-      response = await sendProbeRequest(model.id, apiKey, useThinkingConfig, probeMaxTokens);
     }
 
     if (response.ok) {

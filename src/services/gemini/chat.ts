@@ -31,6 +31,7 @@ export interface SendGeminiChatParams {
   systemInstruction?: string;
   temperature?: number;
   stream?: boolean;
+  signal?: AbortSignal;
   onToken?: (accumulatedText: string, activeModelId: string) => void;
 }
 
@@ -77,6 +78,7 @@ export async function sendGeminiChat({
   systemInstruction,
   temperature = 0.7,
   stream = true,
+  signal,
   onToken,
 }: SendGeminiChatParams): Promise<GeminiChatResponse> {
   const startTime = performance.now();
@@ -114,6 +116,9 @@ export async function sendGeminiChat({
     : undefined;
 
   for (const activeModel of candidatesToTry) {
+    if (signal?.aborted) {
+      throw new GeminiError('aborted', 'Response stopped.');
+    }
     const activeInfo = baseModels.find((m) => m.id === activeModel);
     const verifiedModelsContext = baseModels
       .filter((m) => !m.unverified)
@@ -145,6 +150,7 @@ export async function sendGeminiChat({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal,
           body: JSON.stringify(
             buildChatRequestBody(
               activeModel,
@@ -166,6 +172,9 @@ export async function sendGeminiChat({
         response = await executeRequest(false);
       }
     } catch (err: unknown) {
+      if ((err instanceof GeminiError && err.kind === 'aborted') || signal?.aborted) {
+        throw new GeminiError('aborted', 'Response stopped.');
+      }
       if (err instanceof GeminiError && /timed out/i.test(err.message)) {
         recordModelCooldown(activeModel, Date.now(), { isOverload: true });
         lastSwitchReason = 'overload';
@@ -201,14 +210,21 @@ export async function sendGeminiChat({
     if (stream && response.body) {
       let emittedAnyToken = false;
       try {
-        const streamed = await readGeminiSseStream(response, (accumulated) => {
-          emittedAnyToken = true;
-          onToken?.(accumulated, activeModel);
-        });
+        const streamed = await readGeminiSseStream(
+          response,
+          (accumulated) => {
+            emittedAnyToken = true;
+            onToken?.(accumulated, activeModel);
+          },
+          { signal }
+        );
         finalText = streamed.text;
         finishReason = streamed.finishReason;
         usageMetadata = streamed.usageMetadata;
       } catch (err: unknown) {
+        if ((err instanceof GeminiError && err.kind === 'aborted') || signal?.aborted) {
+          throw new GeminiError('aborted', 'Response stopped.');
+        }
         const streamErr =
           err instanceof GeminiError
             ? err
@@ -246,6 +262,9 @@ export async function sendGeminiChat({
       try {
         data = (await response.json()) as GenerateContentResponse;
       } catch {
+        if (signal?.aborted) {
+          throw new GeminiError('aborted', 'Response stopped.');
+        }
         lastError = new GeminiError('server', 'Received a malformed response from Google Gemini.');
         continue;
       }

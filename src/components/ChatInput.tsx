@@ -1,12 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ArrowUp, Paperclip, X } from 'lucide-react';
+import { ArrowUp, Paperclip, Square, X } from 'lucide-react';
 
 interface ChatInputProps {
   onSendMessage: (text: string, images?: string[]) => void;
+  onStopGenerating?: () => void;
   isLoading: boolean;
 }
 
-export const ChatInput: React.FC<ChatInputProps> = ({ onSendMessage, isLoading }) => {
+export const ChatInput: React.FC<ChatInputProps> = ({
+  onSendMessage,
+  onStopGenerating,
+  isLoading,
+}) => {
   const [input, setInput] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -162,21 +167,33 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSendMessage, isLoading }
               />
             </div>
 
-            {/* Right: Send Button */}
+            {/* Right: Stop / Send Button */}
             <div className="flex items-center gap-1.5 flex-shrink-0">
-              <button
-                type="button"
-                onClick={handleSend}
-                disabled={!canSend}
-                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
-                  canSend
-                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/25 active:scale-95 dark:bg-white dark:text-black dark:hover:bg-zinc-200 scale-100'
-                    : 'bg-zinc-100 dark:bg-white/10 text-zinc-400 dark:text-zinc-500 cursor-not-allowed scale-95'
-                }`}
-                title="Send message"
-              >
-                <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-              </button>
+              {isLoading && onStopGenerating ? (
+                <button
+                  type="button"
+                  onClick={onStopGenerating}
+                  className="w-9 h-9 rounded-full flex items-center justify-center transition-all bg-zinc-900 hover:bg-zinc-700 text-white shadow-md shadow-black/15 active:scale-95 dark:bg-white dark:text-black dark:hover:bg-zinc-200 cursor-pointer"
+                  aria-label="Stop generating"
+                  title="Stop generating"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={!canSend}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+                    canSend
+                      ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/25 active:scale-95 dark:bg-white dark:text-black dark:hover:bg-zinc-200 scale-100'
+                      : 'bg-zinc-100 dark:bg-white/10 text-zinc-400 dark:text-zinc-500 cursor-not-allowed scale-95'
+                  }`}
+                  title="Send message"
+                >
+                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              )}
             </div>
           </div>
         </div>

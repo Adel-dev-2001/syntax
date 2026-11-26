@@ -53,15 +53,23 @@ export function useChatStream({
     addToast,
   });
 
-  const { loadingSessionIds, thinkingSessionIds, executeChatTurn } = useChatTurnExecutor({
-    setSessions,
-    activeSessionIdRef,
-    persistSessions,
-    settings,
-    scrollContainerRef,
-    addToast,
-    handleModelResponseNotifications,
-  });
+  const { loadingSessionIds, thinkingSessionIds, executeChatTurn, stopChatTurn } =
+    useChatTurnExecutor({
+      setSessions,
+      activeSessionIdRef,
+      persistSessions,
+      settings,
+      scrollContainerRef,
+      addToast,
+      handleModelResponseNotifications,
+    });
+
+  const handleStopGenerating = useCallback(() => {
+    const targetId = activeSessionIdRef.current;
+    if (targetId) {
+      stopChatTurn(targetId);
+    }
+  }, [activeSessionIdRef, stopChatTurn]);
 
   const ensureOnline = useCallback(
     (description: string): boolean => {
@@ -189,7 +197,7 @@ export function useChatStream({
     async (messageId: string, newContent: string) => {
       const trimmed = newContent.trim();
       if (!trimmed) return;
-      if (!activeSessionId || loadingSessionIds[activeSessionId]) return;
+      if (!activeSessionId) return;
       if (!ensureOnline('You appear to be offline. Please check your connection.')) return;
 
       const msgIndex = displayMessages.findIndex((m) => m.id === messageId);
@@ -197,6 +205,10 @@ export function useChatStream({
 
       const targetMsg = displayMessages[msgIndex];
       if (targetMsg.content === trimmed) return;
+
+      if (loadingSessionIds[activeSessionId]) {
+        stopChatTurn(activeSessionId);
+      }
 
       const previousMessages = displayMessages.slice(0, msgIndex);
       const updatedUserMsg: ChatMessage = {
@@ -232,6 +244,7 @@ export function useChatStream({
       loadingSessionIds,
       persistSessions,
       setSessions,
+      stopChatTurn,
     ]
   );
 
@@ -239,6 +252,7 @@ export function useChatStream({
     loadingSessionIds,
     thinkingSessionIds,
     handleSendMessage,
+    handleStopGenerating,
     handleRetryMessage,
     handleEditMessage,
   };

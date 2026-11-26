@@ -6,6 +6,7 @@ export type GeminiErrorKind =
   | 'server'
   | 'blocked'
   | 'empty'
+  | 'aborted'
   | 'all_models_failed';
 
 export type Role = 'user' | 'assistant' | 'system';

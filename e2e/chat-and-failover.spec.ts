@@ -186,4 +186,63 @@ test.describe('Theme, onboarding, key auth, streaming, error retry, and failover
     await expect(page.getByText('Rate limit failover')).toHaveCount(0);
     await expect(page.getByText(/Fallback/i)).toHaveCount(0);
   });
+
+  test('stops an in-flight reply via the Stop button without errors and allows immediate resend', async ({
+    page,
+  }) => {
+    let releaseFirstRequest: (() => void) | null = null;
+    let callCount = 0;
+
+    await setupGeminiMock(page, {
+      onGenerate: async (route, _modelId, isStream) => {
+        callCount += 1;
+        if (callCount === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstRequest = resolve;
+          });
+          await route.abort().catch(() => {});
+          return;
+        }
+        if (isStream) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'text/event-stream; charset=utf-8',
+            body: buildSseBody(['Revised prompt answered cleanly.']),
+          });
+        } else {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              candidates: [{ content: { parts: [{ text: 'Revised prompt answered cleanly.' }] } }],
+            }),
+          });
+        }
+      },
+    });
+
+    await page.addInitScript((key) => {
+      if (window.top !== window) return;
+      window.sessionStorage.setItem('syntax_api_key_v1', key);
+    }, MOCK_API_KEY);
+
+    await page.goto('/');
+    const input = page.getByPlaceholder('Message Syntax, ask a question, or analyze code...');
+    await input.fill('First prompt to cancel');
+    await page.getByTitle('Send message').click();
+
+    const stopBtn = page.getByRole('button', { name: 'Stop generating' });
+    await expect(stopBtn).toBeVisible();
+    await stopBtn.click();
+
+    await expect(stopBtn).toHaveCount(0);
+    await expect(page.getByTitle('Send message')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+
+    await input.fill('Revised prompt');
+    await page.getByTitle('Send message').click();
+    await expect(page.getByText('Revised prompt answered cleanly.')).toBeVisible();
+
+    releaseFirstRequest?.();
+  });
 });

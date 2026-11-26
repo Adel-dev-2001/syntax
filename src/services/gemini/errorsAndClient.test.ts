@@ -1376,4 +1376,73 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(pdfHtml).toContain('>a * b * c</code>');
     expect(pdfHtml).toContain('>details</em>');
   });
+
+  it('aborts an in-flight chat stream immediately on user Stop without recording cooldown or failing over', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Primary',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+        },
+        {
+          id: 'gemini-3-flash-preview',
+          name: 'Gemini 3 Flash Preview',
+          description: 'Backup',
+          badge: 'Preview',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+      ])
+    );
+
+    const encoder = new TextEncoder();
+    let fetchCount = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => {
+        fetchCount += 1;
+        const slowStream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"candidates":[{"content":{"parts":[{"text":"Partial start..."}]}}]}\n\n'
+              )
+            );
+          },
+        });
+        return new Response(slowStream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      })
+    );
+
+    const abortController = new AbortController();
+    const seenTokens: string[] = [];
+
+    const chatPromise = sendGeminiChat({
+      apiKey: 'AIzaAbortStreamTestKey',
+      model: 'gemini-3.5-flash-lite',
+      messages: [{ id: 'u_abort', role: 'user', content: 'Write a long essay', timestamp: 1000 }],
+      stream: true,
+      signal: abortController.signal,
+      onToken: (text) => {
+        seenTokens.push(text);
+        abortController.abort();
+      },
+    });
+
+    await expect(chatPromise).rejects.toMatchObject({
+      name: 'GeminiError',
+      kind: 'aborted',
+    });
+    expect(seenTokens).toEqual(['Partial start...']);
+    expect(fetchCount).toBe(1);
+    expect(isModelInCooldown('gemini-3.5-flash-lite')).toBe(false);
+  });
 });

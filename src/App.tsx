@@ -93,6 +93,7 @@ export const App: React.FC = () => {
     loadingSessionIds,
     thinkingSessionIds,
     handleSendMessage,
+    handleStopGenerating,
     handleRetryMessage,
     handleEditMessage,
   } = useChatStream({
@@ -266,7 +267,11 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        <ChatInput onSendMessage={handleSendMessage} isLoading={isCurrentChatLoading} />
+        <ChatInput
+          onSendMessage={handleSendMessage}
+          onStopGenerating={handleStopGenerating}
+          isLoading={isCurrentChatLoading}
+        />
       </div>
 
       <ImageLightboxModal imageUrl={lightboxImage} onClose={() => setLightboxImage(null)} />

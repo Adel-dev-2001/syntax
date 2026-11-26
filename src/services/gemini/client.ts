@@ -34,7 +34,7 @@ export async function geminiFetch(
   if (callerSignal) {
     if (callerSignal.aborted) {
       clearTimeout(timeoutId);
-      throw new GeminiError('network', 'Request was canceled before sending.');
+      throw new GeminiError('aborted', 'Response stopped.');
     }
     callerSignal.addEventListener('abort', handleCallerAbort, { once: true });
   }
@@ -51,6 +51,9 @@ export async function geminiFetch(
   } catch (err: unknown) {
     if (err instanceof GeminiError) {
       throw err;
+    }
+    if (callerSignal?.aborted) {
+      throw new GeminiError('aborted', 'Response stopped.');
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new GeminiError(

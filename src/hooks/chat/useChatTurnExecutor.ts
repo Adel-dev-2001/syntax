@@ -8,12 +8,17 @@ import {
   useRef,
   useState,
 } from 'react';
-import { DEFAULT_FREE_MODELS, GeminiError, sendGeminiChat } from '../../services/geminiApi';
+import {
+  DEFAULT_FREE_MODELS,
+  GeminiChatResponse,
+  GeminiError,
+  sendGeminiChat,
+} from '../../services/geminiApi';
 import { AppSettings, ChatMessage, ChatSession } from '../../types/chat';
 import { AddToastFn } from '../useToasts';
-import { GeminiChatResponse } from '../../services/geminiApi';
 import { buildSystemInstructionFromSettings } from './buildSystemInstruction';
-import { computeTypewriterStep, revealLocalMessageToSession } from './typewriterReveal';
+import { createStreamSmoother } from './streamSmoother';
+import { revealLocalMessageToSession } from './typewriterReveal';
 
 const FALLBACK_MODEL_ID = DEFAULT_FREE_MODELS[0]?.id || 'gemini-3.5-flash-lite';
 
@@ -29,7 +34,7 @@ interface UseChatTurnExecutorParams {
 
 /**
  * Executes a single assistant response turn (streaming SSE or local fallback)
- * while tracking per-session loading and thinking states.
+ * while tracking per-session loading, thinking, and user-initiated cancellation.
  */
 export function useChatTurnExecutor({
   setSessions,
@@ -43,10 +48,18 @@ export function useChatTurnExecutor({
   const [loadingSessionIds, setLoadingSessionIds] = useState<Record<string, boolean>>({});
   const [thinkingSessionIds, setThinkingSessionIds] = useState<Record<string, boolean>>({});
   const activeCleanupsRef = useRef<Set<() => void>>(new Set());
+  const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const activeTurnIdRef = useRef<Map<string, number>>(new Map());
+  const turnSeqRef = useRef(0);
 
   useEffect(() => {
     const cleanups = activeCleanupsRef.current;
+    const controllers = abortControllersRef.current;
     return () => {
+      for (const controller of controllers.values()) {
+        controller.abort();
+      }
+      controllers.clear();
       for (const cleanup of cleanups) {
         cleanup();
       }
@@ -54,46 +67,39 @@ export function useChatTurnExecutor({
     };
   }, []);
 
+  const stopChatTurn = useCallback((sessionId: string) => {
+    const controller = abortControllersRef.current.get(sessionId);
+    if (controller) {
+      controller.abort();
+    }
+  }, []);
+
   const executeChatTurn = useCallback(
     async (targetSessionId: string, historyMessages: ChatMessage[]) => {
+      const priorController = abortControllersRef.current.get(targetSessionId);
+      if (priorController) {
+        priorController.abort();
+      }
+
+      const turnId = ++turnSeqRef.current;
+      const abortController = new AbortController();
+      activeTurnIdRef.current.set(targetSessionId, turnId);
+      abortControllersRef.current.set(targetSessionId, abortController);
+      const isCurrentTurn = () => activeTurnIdRef.current.get(targetSessionId) === turnId;
+
       setLoadingSessionIds((prev) => ({ ...prev, [targetSessionId]: true }));
       setThinkingSessionIds((prev) => ({ ...prev, [targetSessionId]: true }));
 
       const msgId = `msg_ai_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      let hasCreatedStreamBubble = false;
-      let targetStreamText = '';
-      let displayedLength = 0;
-      let latestStreamModel = settings.selectedModel || FALLBACK_MODEL_ID;
-      let streamCompleted = false;
-      let finalExtra: Partial<ChatMessage> | undefined;
-      let streamIntervalId: ReturnType<typeof setInterval> | null = null;
-      let drainResolve: (() => void) | null = null;
-      let removeVisibilityListener: (() => void) | null = null;
 
       const clearThinking = () => {
+        if (!isCurrentTurn()) return;
         setThinkingSessionIds((prev) => {
           if (!prev[targetSessionId]) return prev;
           const copy = { ...prev };
           delete copy[targetSessionId];
           return copy;
         });
-      };
-
-      const stopSmoother = () => {
-        activeCleanupsRef.current.delete(stopSmoother);
-        if (streamIntervalId) {
-          clearInterval(streamIntervalId);
-          streamIntervalId = null;
-        }
-        if (removeVisibilityListener) {
-          removeVisibilityListener();
-          removeVisibilityListener = null;
-        }
-        if (drainResolve) {
-          const resolveFn = drainResolve;
-          drainResolve = null;
-          resolveFn();
-        }
       };
 
       const upsertAssistantMessage = (
@@ -103,6 +109,7 @@ export function useChatTurnExecutor({
         persistToStorage: boolean,
         extra?: Partial<ChatMessage>
       ) => {
+        if (!isCurrentTurn()) return;
         setSessions((prev) => {
           const updated = prev.map((s) => {
             if (s.id !== targetSessionId) return s;
@@ -137,8 +144,6 @@ export function useChatTurnExecutor({
           return updated;
         });
 
-        hasCreatedStreamBubble = true;
-
         if (activeSessionIdRef.current === targetSessionId && scrollContainerRef.current) {
           const el = scrollContainerRef.current;
           if (el.scrollHeight - el.scrollTop - el.clientHeight < 220) {
@@ -147,78 +152,22 @@ export function useChatTurnExecutor({
         }
       };
 
-      const flushAndFinishStream = () => {
-        displayedLength = targetStreamText.length;
-        upsertAssistantMessage(targetStreamText, latestStreamModel, false, true, finalExtra);
-        stopSmoother();
-      };
-
-      const startSmootherLoop = () => {
-        if (streamIntervalId) return;
-        activeCleanupsRef.current.add(stopSmoother);
-
-        if (typeof document !== 'undefined') {
-          const onVisChange = () => {
-            if (document.hidden && streamCompleted) {
-              flushAndFinishStream();
-            }
-          };
-          document.addEventListener('visibilitychange', onVisChange);
-          removeVisibilityListener = () =>
-            document.removeEventListener('visibilitychange', onVisChange);
-        }
-
-        streamIntervalId = setInterval(() => {
-          const isViewed = activeSessionIdRef.current === targetSessionId;
-          const isHidden = typeof document !== 'undefined' && document.hidden;
-
-          if (!isViewed || isHidden) {
-            if (streamCompleted) {
-              flushAndFinishStream();
-            } else if (displayedLength < targetStreamText.length) {
-              displayedLength = targetStreamText.length;
-              upsertAssistantMessage(targetStreamText, latestStreamModel, true, false);
-            }
-            return;
-          }
-
-          const remaining = targetStreamText.length - displayedLength;
-          if (remaining > 0) {
-            const step = computeTypewriterStep(remaining, streamCompleted);
-            displayedLength = Math.min(targetStreamText.length, displayedLength + step);
-            const doneAll = streamCompleted && displayedLength >= targetStreamText.length;
-            upsertAssistantMessage(
-              targetStreamText.slice(0, displayedLength),
-              latestStreamModel,
-              !doneAll,
-              doneAll,
-              doneAll ? finalExtra : undefined
-            );
-            if (doneAll) {
-              stopSmoother();
-            }
-          } else if (streamCompleted) {
-            flushAndFinishStream();
-          }
-        }, 16);
-      };
+      const smoother = createStreamSmoother({
+        targetSessionId,
+        initialModel: settings.selectedModel || FALLBACK_MODEL_ID,
+        activeSessionIdRef,
+        signal: abortController.signal,
+        registerCleanup: (fn) => {
+          activeCleanupsRef.current.add(fn);
+          return () => activeCleanupsRef.current.delete(fn);
+        },
+        upsertMessage: upsertAssistantMessage,
+      });
 
       const handleLiveToken = (accumulatedText: string, activeModelId: string) => {
+        if (abortController.signal.aborted || !isCurrentTurn()) return;
         clearThinking();
-        targetStreamText = accumulatedText;
-        latestStreamModel = activeModelId;
-
-        if (!hasCreatedStreamBubble) {
-          const initialChars = Math.min(2, targetStreamText.length);
-          displayedLength = initialChars;
-          upsertAssistantMessage(
-            targetStreamText.slice(0, displayedLength),
-            latestStreamModel,
-            true,
-            false
-          );
-          startSmootherLoop();
-        }
+        smoother.pushText(accumulatedText, activeModelId);
       };
 
       try {
@@ -229,33 +178,25 @@ export function useChatTurnExecutor({
           systemInstruction: buildSystemInstructionFromSettings(settings),
           temperature: settings.temperature,
           stream: settings.streamResponse !== false,
+          signal: abortController.signal,
           onToken: handleLiveToken,
         });
+
+        if (abortController.signal.aborted || !isCurrentTurn()) {
+          smoother.stopAndKeepPartial();
+          return;
+        }
 
         clearThinking();
         handleModelResponseNotifications(response);
 
         const finalModel = response.modelUsed || settings.selectedModel || FALLBACK_MODEL_ID;
 
-        if (hasCreatedStreamBubble) {
-          targetStreamText = response.text;
-          latestStreamModel = finalModel;
-          finalExtra = {
+        if (smoother.hasBubble()) {
+          await smoother.finish(response.text, finalModel, {
             latencyMs: response.latencyMs,
             tokensEstimated: response.estimatedTokens,
-          };
-
-          const isViewed = activeSessionIdRef.current === targetSessionId;
-          const isHidden = typeof document !== 'undefined' && document.hidden;
-
-          if (!isViewed || isHidden || displayedLength >= targetStreamText.length) {
-            flushAndFinishStream();
-          } else {
-            streamCompleted = true;
-            await new Promise<void>((resolve) => {
-              drainResolve = resolve;
-            });
-          }
+          });
         } else {
           await revealLocalMessageToSession({
             targetSessionId,
@@ -269,6 +210,7 @@ export function useChatTurnExecutor({
             persistSessions,
             activeSessionIdRef,
             scrollContainerRef,
+            signal: abortController.signal,
             registerCleanup: (fn) => {
               activeCleanupsRef.current.add(fn);
               return () => activeCleanupsRef.current.delete(fn);
@@ -276,18 +218,32 @@ export function useChatTurnExecutor({
           });
         }
       } catch (err: unknown) {
-        stopSmoother();
+        const isUserAbort =
+          (err instanceof GeminiError && err.kind === 'aborted') || abortController.signal.aborted;
         clearThinking();
+
+        if (isUserAbort) {
+          if (isCurrentTurn()) {
+            smoother.stopAndKeepPartial();
+          } else {
+            smoother.dispose();
+          }
+          return;
+        }
+
+        smoother.dispose();
+        if (!isCurrentTurn()) return;
 
         const errMessage =
           err instanceof Error ? err.message : 'Unable to connect to Google Gemini servers.';
         const errorKind = err instanceof GeminiError ? err.kind : 'server';
         addToast('warning', 'Request failed', errMessage);
 
-        if (hasCreatedStreamBubble) {
-          upsertAssistantMessage(targetStreamText, latestStreamModel, false, true, {
+        if (smoother.hasBubble()) {
+          const partialText = smoother.getTargetText();
+          upsertAssistantMessage(partialText, smoother.getLatestModel(), false, true, {
             latencyMs: 0,
-            tokensEstimated: Math.round(targetStreamText.length / 4),
+            tokensEstimated: Math.round(partialText.length / 4),
             interruptedReason: errMessage,
           });
         } else {
@@ -305,14 +261,19 @@ export function useChatTurnExecutor({
           );
         }
       } finally {
-        stopSmoother();
-        clearThinking();
-        setLoadingSessionIds((prev) => {
-          if (!prev[targetSessionId]) return prev;
-          const copy = { ...prev };
-          delete copy[targetSessionId];
-          return copy;
-        });
+        smoother.dispose();
+        if (abortControllersRef.current.get(targetSessionId) === abortController) {
+          abortControllersRef.current.delete(targetSessionId);
+        }
+        if (isCurrentTurn()) {
+          clearThinking();
+          setLoadingSessionIds((prev) => {
+            if (!prev[targetSessionId]) return prev;
+            const copy = { ...prev };
+            delete copy[targetSessionId];
+            return copy;
+          });
+        }
       }
     },
     [
@@ -326,5 +287,5 @@ export function useChatTurnExecutor({
     ]
   );
 
-  return { loadingSessionIds, thinkingSessionIds, executeChatTurn };
+  return { loadingSessionIds, thinkingSessionIds, executeChatTurn, stopChatTurn };
 }

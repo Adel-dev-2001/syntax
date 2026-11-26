@@ -28,25 +28,48 @@ export interface StreamReadResult {
 export interface ReadGeminiStreamOptions {
   firstTokenTimeoutMs?: number;
   idleTimeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 async function readChunkWithTimeout(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   timeoutMs: number,
-  timeoutMessage: string
+  timeoutMessage: string,
+  signal?: AbortSignal
 ): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (signal?.aborted) {
+    throw new GeminiError('aborted', 'Response stopped.');
+  }
+
   let timerId: ReturnType<typeof setTimeout> | null = null;
+  let onAbort: (() => void) | null = null;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timerId = setTimeout(() => {
       reject(new GeminiError('network', timeoutMessage));
     }, timeoutMs);
   });
 
+  const racers: Array<Promise<ReadableStreamReadResult<Uint8Array>>> = [
+    reader.read(),
+    timeoutPromise,
+  ];
+  if (signal) {
+    racers.push(
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(new GeminiError('aborted', 'Response stopped.'));
+        signal.addEventListener('abort', onAbort, { once: true });
+      })
+    );
+  }
+
   try {
-    return await Promise.race([reader.read(), timeoutPromise]);
+    return await Promise.race(racers);
   } finally {
     if (timerId !== null) {
       clearTimeout(timerId);
+    }
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort);
     }
   }
 }
@@ -67,6 +90,7 @@ export async function readGeminiSseStream(
 
   const firstTokenTimeoutMs = options?.firstTokenTimeoutMs ?? STREAM_FIRST_TOKEN_TIMEOUT_MS;
   const idleTimeoutMs = options?.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+  const signal = options?.signal;
   const streamStartedAt = Date.now();
 
   const reader = response.body.getReader();
@@ -151,7 +175,8 @@ export async function readGeminiSseStream(
         effectiveTimeoutMs,
         hasVisibleText
           ? 'Response stream stalled before finishing.'
-          : 'Response stream timed out waiting for the model to reply.'
+          : 'Response stream timed out waiting for the model to reply.',
+        signal
       );
       if (done) break;
 

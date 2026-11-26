@@ -25,6 +25,7 @@ interface RevealLocalMessageParams {
   persistSessions: (nextSessions: ChatSession[]) => void;
   activeSessionIdRef: MutableRefObject<string | null>;
   scrollContainerRef: RefObject<HTMLDivElement>;
+  signal?: AbortSignal;
   registerCleanup?: (cleanup: () => void) => () => void;
 }
 
@@ -43,8 +44,10 @@ export async function revealLocalMessageToSession({
   persistSessions,
   activeSessionIdRef,
   scrollContainerRef,
+  signal,
   registerCleanup,
 }: RevealLocalMessageParams): Promise<void> {
+  if (signal?.aborted) return;
   const initialAssistantMsg: ChatMessage = {
     id: msgId,
     role: 'assistant',
@@ -107,6 +110,7 @@ export async function revealLocalMessageToSession({
     const cleanupTimers = () => {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      signal?.removeEventListener('abort', handleAbort);
       unregisterCleanup?.();
       unregisterCleanup = undefined;
     };
@@ -116,6 +120,27 @@ export async function revealLocalMessageToSession({
       settled = true;
       cleanupTimers();
       resolve();
+    };
+
+    const handleAbort = () => {
+      const partialText = fullText.slice(0, charIndex);
+      setSessions((prev) => {
+        const updated = prev.map((s) =>
+          s.id === targetSessionId
+            ? {
+                ...s,
+                messages: partialText
+                  ? s.messages.map((m) =>
+                      m.id === msgId ? { ...m, content: partialText, isStreaming: false } : m
+                    )
+                  : s.messages.filter((m) => m.id !== msgId),
+              }
+            : s
+        );
+        persistSessions(updated);
+        return updated;
+      });
+      settle();
     };
 
     const finishImmediately = () => {
@@ -130,6 +155,7 @@ export async function revealLocalMessageToSession({
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    signal?.addEventListener('abort', handleAbort, { once: true });
 
     const intervalId = setInterval(() => {
       if (activeSessionIdRef.current !== targetSessionId || document.hidden) {

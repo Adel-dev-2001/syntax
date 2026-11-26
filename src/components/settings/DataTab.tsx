@@ -50,8 +50,8 @@ export const DataTab: React.FC<DataTabProps> = ({
         </button>
       </div>
 
-      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] flex items-center justify-between shadow-sm">
-        <div>
+      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] flex items-center justify-between gap-4 shadow-sm">
+        <div className="min-w-0">
           <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
             Factory reset
           </span>
@@ -73,7 +73,7 @@ export const DataTab: React.FC<DataTabProps> = ({
               },
             });
           }}
-          className="px-3.5 py-2 rounded-xl bg-zinc-200 dark:bg-white/5 hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-white/10 text-xs font-medium transition-colors cursor-pointer"
+          className="px-3.5 py-2 rounded-xl bg-zinc-200 dark:bg-white/5 hover:bg-zinc-300 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-white/10 text-xs font-medium whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer"
         >
           Reset data
         </button>

@@ -47,6 +47,7 @@ export interface GeminiModelInfo {
   maxTokens: number;
   recommendedFor: string;
   unverified?: boolean;
+  probed?: boolean;
 }
 
 export interface ModelSyncError {

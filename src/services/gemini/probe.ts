@@ -218,10 +218,10 @@ export async function verifyCandidatesLazy(
       } else if (
         routingMode === 'balanced' &&
         !reorderedForBalancedFree &&
-        (outcome.status === 'zero_quota' || outcome.status === 'overloaded')
+        outcome.status === 'zero_quota'
       ) {
-        // Free key or congested top model in Fast & Stable mode: pivot remaining queue to
-        // high-quota Flash-Lite and fast Flash models immediately instead of chaining 429/503s.
+        // Free-tier key confirmed via limit: 0 in Fast & Stable mode: pivot remaining queue to
+        // high-quota Flash-Lite and fast Flash models without affecting paid keys on transient 503.
         reorderedForBalancedFree = true;
         const alreadyProbed = probeQueue.slice(0, probedCount);
         const remainingOrdered = orderBalancedFreeCandidates(probeQueue.slice(probedCount));
@@ -246,19 +246,19 @@ export async function verifyCandidatesLazy(
     if (outcome.status === 'zero_quota') {
       sawZeroQuota = true;
     } else if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
-      usableModels.push({ ...outcome.model, unverified: false });
+      usableModels.push({ ...outcome.model, unverified: false, probed: true });
     } else if (outcome.status === 'overloaded') {
       recordModelCooldown(outcome.model.id, Date.now(), { isOverload: true });
-      usableModels.push({ ...outcome.model, unverified: false });
+      usableModels.push({ ...outcome.model, unverified: false, probed: true });
     } else if (outcome.status === 'unknown') {
-      unknownModels.push({ ...outcome.model, unverified: true });
+      unknownModels.push({ ...outcome.model, unverified: true, probed: false });
     }
   }
 
   const remainingPool =
     okIds.size > 0
       ? [...probeQueue.slice(probedCount), ...candidates.slice(VERIFICATION_MAX_PROBES)].map(
-          (m) => ({ ...m, unverified: false })
+          (m) => ({ ...m, unverified: false, probed: false })
         )
       : [];
 

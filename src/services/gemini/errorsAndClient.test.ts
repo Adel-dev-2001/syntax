@@ -1047,5 +1047,131 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(paidRes.verified).toBe(true);
     expect(probedPaidIds).toEqual(['gemini-4-carbon']);
     expect(paidRes.models[0].id).toBe('gemini-4-carbon');
+    expect(paidRes.models[0].probed).toBe(true);
+    expect(paidRes.models[1].probed).toBe(false);
+
+    // Paid key hitting transient 503 on #1 Carbon must NOT pivot down to Flash-Lite:
+    // it stays in canonical flagship order (Carbon -> Argon active) so Carbon auto-recovers.
+    const probedPaid503Ids: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        const match = /models\/([^/:]+):/.exec(url);
+        const id = match?.[1] || '';
+        probedPaid503Ids.push(id);
+        if (id === 'gemini-4-carbon') {
+          return new Response(
+            JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+
+    const paid503Res = await verifyCandidatesLazy(catalog, 'AIzaPaid503Key', 'balanced');
+    expect(paid503Res.verified).toBe(true);
+    expect(probedPaid503Ids).toEqual(['gemini-4-carbon', 'gemini-4-argon']);
+    expect(paid503Res.models[0].id).toBe('gemini-4-carbon');
+    expect(paid503Res.models[1].id).toBe('gemini-4-argon');
+    expect(getPreferredActiveModel(paid503Res.models)).toBe('gemini-4-argon');
+  });
+
+  it('skips and prunes a per-model 403 restricted model mid-chain while still failing on explicit 401/API_KEY_INVALID, and uses medium thinkingLevel in latest mode', async () => {
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-4-argon-restricted',
+          name: 'Gemini 4 Argon Restricted',
+          description: 'Restricted standby',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+          probed: false,
+        },
+        {
+          id: 'gemini-4-neon',
+          name: 'Gemini 4 Neon',
+          description: 'Allowed model',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+          probed: false,
+        },
+      ])
+    );
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('gemini-4-argon-restricted')) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              message: 'Caller does not have access to this restricted model.',
+              status: 'PERMISSION_DENIED',
+            },
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: 'Answered by Gemini 4 Neon' }] }, finishReason: 'STOP' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendGeminiChat({
+      apiKey: 'AIzaPaidRestrictedMidChainKey',
+      model: 'gemini-4-argon-restricted',
+      routingMode: 'latest',
+      messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
+      stream: false,
+    });
+
+    expect(res.modelUsed).toBe('gemini-4-neon');
+    expect(res.text).toBe('Answered by Gemini 4 Neon');
+    // Restricted 403 model was pruned cleanly from cached routing list
+    expect(getCachedAvailableModels().map((m) => m.id)).toEqual(['gemini-4-neon']);
+
+    // Latest First mode uses thinkingLevel: 'medium' on Gemini 4+ and honest standby context
+    const neonCall = fetchMock.mock.calls.find(([u]) => String(u).includes('gemini-4-neon')) as [
+      string,
+      RequestInit,
+    ];
+    const parsedBody = JSON.parse(String(neonCall[1].body || '{}'));
+    expect(parsedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
+    expect(String(parsedBody.systemInstruction?.parts?.[0]?.text || '')).toContain(
+      'standby catalog'
+    );
+
+    // Explicit API_KEY_INVALID on 403 still throws invalid_key immediately
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { code: 403, message: 'API key not valid. Pass a valid key.' },
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    );
+    await expect(
+      sendGeminiChat({
+        apiKey: 'AIzaTrulyInvalidKey',
+        model: 'gemini-4-neon',
+        messages: [{ id: 'u2', role: 'user', content: 'Hi', timestamp: 1001 }],
+        stream: false,
+      })
+    ).rejects.toMatchObject({ name: 'GeminiError', kind: 'invalid_key' });
   });
 });

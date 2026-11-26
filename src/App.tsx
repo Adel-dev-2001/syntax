@@ -228,6 +228,7 @@ export const App: React.FC = () => {
                 <ChatMessage
                   key={msg.id}
                   message={msg}
+                  availableModels={availableModels}
                   onImageClick={(url) => setLightboxImage(url)}
                   onEditMessage={handleEditMessage}
                   onRetry={msg.error ? () => void handleRetryMessage(msg.id) : undefined}

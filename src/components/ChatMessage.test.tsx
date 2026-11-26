@@ -107,4 +107,30 @@ describe('ChatMessage security and error UI', () => {
     expect(screen.getByText('Partial stream output')).toBeInTheDocument();
     expect(screen.getByText('Stream interrupted: Network connection reset')).toBeInTheDocument();
   });
+
+  it('shows a subtle model badge on completed assistant replies using the friendly model name', () => {
+    render(
+      <ChatMessage
+        message={{
+          id: 'a_model_badge',
+          role: 'assistant',
+          content: 'Hello from Hydrogen.',
+          model: 'gemini-4-hydrogen',
+          timestamp: 1002,
+        }}
+        availableModels={[
+          {
+            id: 'gemini-4-hydrogen',
+            name: 'Gemini 4 Hydrogen',
+            badge: 'Newest',
+            description: 'Gemini 4 Hydrogen',
+            maxTokens: 1_048_576,
+            recommendedFor: 'General',
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Gemini 4 Hydrogen')).toBeInTheDocument();
+  });
 });

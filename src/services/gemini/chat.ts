@@ -1,4 +1,4 @@
-import { ChatMessage } from '../../types/chat';
+import { ChatMessage, ModelRoutingMode } from '../../types/chat';
 import { geminiFetch } from './client';
 import { CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
 import { clearModelCooldown, isModelInCooldown, recordModelCooldown } from './cooldowns';
@@ -8,6 +8,7 @@ import {
   extractGoogleErrorPayload,
   GeminiError,
   isDailyQuotaErrorMessage,
+  isExplicitInvalidKeyError,
   isModelUnavailableMessage,
   isQuotaErrorMessage,
   isZeroQuotaMessage,
@@ -30,6 +31,7 @@ export interface SendGeminiChatParams {
   messages: ChatMessage[];
   systemInstruction?: string;
   temperature?: number;
+  routingMode?: ModelRoutingMode;
   stream?: boolean;
   onToken?: (accumulatedText: string, activeModelId: string) => void;
 }
@@ -38,34 +40,18 @@ const DATA_URL_REGEX = /^data:([^;]+);base64,(.+)$/;
 
 function buildGeminiContents(messages: ChatMessage[]): GeminiRequestContent[] {
   const contents: GeminiRequestContent[] = [];
-
   for (const msg of messages) {
     if (msg.error) continue;
-
     const parts: GeminiPart[] = [];
-    if (msg.images && msg.images.length > 0) {
-      for (const imgUrl of msg.images) {
-        const match = DATA_URL_REGEX.exec(imgUrl);
-        if (match) {
-          parts.push({
-            inlineData: { mimeType: match[1], data: match[2] },
-          });
-        }
-      }
+    for (const imgUrl of msg.images || []) {
+      const match = DATA_URL_REGEX.exec(imgUrl);
+      if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
     }
-
-    if (msg.content && msg.content.trim()) {
-      parts.push({ text: msg.content });
-    }
-
+    if (msg.content?.trim()) parts.push({ text: msg.content });
     if (parts.length > 0) {
-      contents.push({
-        role: msg.role === 'assistant' ? 'model' : 'user',
-        parts,
-      });
+      contents.push({ role: msg.role === 'assistant' ? 'model' : 'user', parts });
     }
   }
-
   return contents;
 }
 
@@ -74,21 +60,21 @@ function buildChatRequestBody(
   contents: GeminiRequestContent[],
   fullSystemText: string,
   temperature: number,
-  includeThinkingConfig: boolean
+  includeThinkingConfig: boolean,
+  routingMode: ModelRoutingMode
 ): GeminiRequestBody {
   const parsedVersion = parseModelVersion(activeModel);
   const isGen4OrNewer = parsedVersion !== null && parsedVersion.major >= 4;
   const isGen3OrNewer = parsedVersion !== null && parsedVersion.major >= 3;
+  const gen4ThinkingLevel = routingMode === 'latest' ? 'medium' : 'low';
 
   return {
     contents,
     generationConfig: {
-      // Omit maxOutputTokens on Gemini 3+ so Google applies each model's full native output ceiling.
       ...(isGen3OrNewer ? {} : { maxOutputTokens: 8192 }),
-      // Gemini 4+ omits legacy temperature and uses thinkingLevel: 'low' for responsive chat.
       ...(isGen4OrNewer ? {} : { temperature }),
       ...(isGen4OrNewer && includeThinkingConfig
-        ? { thinkingConfig: { thinkingLevel: 'low' } }
+        ? { thinkingConfig: { thinkingLevel: gen4ThinkingLevel } }
         : {}),
     },
     systemInstruction: { parts: [{ text: fullSystemText }] },
@@ -103,12 +89,41 @@ function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): void {
   }
 }
 
+function handleFailoverError(
+  activeModel: string,
+  err: GeminiError,
+  status: number,
+  payload?: GoogleErrorPayload
+): 'quota' | 'overload' | 'deprecated' | undefined {
+  const detail = payload?.message || err.message || '';
+  if (err.kind === 'region') throw err;
+  if (err.kind === 'invalid_key') {
+    if (isExplicitInvalidKeyError(status, detail)) throw err;
+    pruneUnavailableCachedModel(activeModel);
+    return 'deprecated';
+  }
+  if (status === 429 || err.kind === 'quota' || isQuotaErrorMessage(detail)) {
+    applyQuotaAction(activeModel, payload);
+    return 'quota';
+  }
+  if (status === 503) {
+    recordModelCooldown(activeModel, Date.now(), { isOverload: true });
+    return 'overload';
+  }
+  if (isModelUnavailableMessage(status, detail)) {
+    pruneUnavailableCachedModel(activeModel);
+    return 'deprecated';
+  }
+  return undefined;
+}
+
 export async function sendGeminiChat({
   apiKey,
   model,
   messages,
   systemInstruction,
   temperature = 0.7,
+  routingMode = 'balanced',
   stream = true,
   onToken,
 }: SendGeminiChatParams): Promise<GeminiChatResponse> {
@@ -152,6 +167,7 @@ export async function sendGeminiChat({
         id: m.id,
         name: m.name,
         inCooldown: isModelInCooldown(m.id),
+        probed: m.probed,
       }));
 
     const fullSystemText = [
@@ -181,7 +197,8 @@ export async function sendGeminiChat({
               contents,
               fullSystemText,
               temperature,
-              includeThinkingConfig
+              includeThinkingConfig,
+              routingMode
             )
           ),
         },
@@ -217,34 +234,9 @@ export async function sendGeminiChat({
       } catch {
         // Non-JSON error bodies still classify cleanly by status code.
       }
-
       const classified = classifyHttpError(response.status, payload);
-      if (classified.kind === 'invalid_key' || classified.kind === 'region') {
-        throw classified;
-      }
-
-      const detail = payload?.message || '';
-      if (response.status === 429 || isQuotaErrorMessage(detail)) {
-        applyQuotaAction(activeModel, payload);
-        lastSwitchReason = 'quota';
-        lastError = classified;
-        continue;
-      }
-
-      if (response.status === 503) {
-        recordModelCooldown(activeModel, Date.now(), { isOverload: true });
-        lastSwitchReason = 'overload';
-        lastError = classified;
-        continue;
-      }
-
-      if (isModelUnavailableMessage(response.status, detail)) {
-        pruneUnavailableCachedModel(activeModel);
-        lastSwitchReason = 'deprecated';
-        lastError = classified;
-        continue;
-      }
-
+      const reason = handleFailoverError(activeModel, classified, response.status, payload);
+      if (reason) lastSwitchReason = reason;
       lastError = classified;
       continue;
     }
@@ -269,20 +261,23 @@ export async function sendGeminiChat({
             ? err
             : new GeminiError('network', 'Response stream was interrupted before completion.');
         }
-        if (err instanceof GeminiError && (err.kind === 'invalid_key' || err.kind === 'region')) {
-          throw err;
-        }
-        if (err instanceof GeminiError && err.kind === 'quota') {
-          applyQuotaAction(activeModel, err.payload);
-          lastSwitchReason = 'quota';
+        const streamErr =
+          err instanceof GeminiError
+            ? err
+            : new GeminiError('network', 'Response stream timed out waiting for the model.');
+        const reason = handleFailoverError(
+          activeModel,
+          streamErr,
+          streamErr.statusCode ?? 0,
+          streamErr.payload
+        );
+        if (reason) {
+          lastSwitchReason = reason;
         } else {
           recordModelCooldown(activeModel, Date.now(), { isOverload: true });
           lastSwitchReason = 'overload';
         }
-        lastError =
-          err instanceof GeminiError
-            ? err
-            : new GeminiError('network', 'Response stream timed out waiting for the model.');
+        lastError = streamErr;
         continue;
       }
     } else {

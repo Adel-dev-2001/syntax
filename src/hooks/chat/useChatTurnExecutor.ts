@@ -211,6 +211,7 @@ export function useChatTurnExecutor({
           messages: historyMessages,
           systemInstruction: buildSystemInstructionFromSettings(settings),
           temperature: settings.temperature,
+          routingMode: settings.routingMode || 'balanced',
           stream: settings.streamResponse !== false,
           onToken: handleLiveToken,
         });

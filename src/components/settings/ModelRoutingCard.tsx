@@ -207,7 +207,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                   </div>
                   <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
                     {activeObj.id}
-                    {modelList.length > 1 ? ` - ${modelList.length} models ready` : ''}
+                    {modelList.length > 1 ? ` - ${modelList.length - 1} standby ready` : ''}
                   </div>
                 </div>
               </div>

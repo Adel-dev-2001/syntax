@@ -71,6 +71,10 @@ export function isDailyQuotaErrorMessage(payload?: GoogleErrorPayload): boolean 
   );
 }
 
+export function isExplicitInvalidKeyError(status: number, detail: string): boolean {
+  return status === 401 || /api key not valid|api_key_invalid/i.test(detail);
+}
+
 export function isModelUnavailableMessage(status: number, message: string): boolean {
   if (status === 404) return true;
   if (

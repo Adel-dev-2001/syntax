@@ -2,6 +2,7 @@ export interface WorkspaceModelStatus {
   id: string;
   name: string;
   inCooldown: boolean;
+  probed?: boolean;
 }
 
 export interface WorkspaceRuntimeContext {
@@ -31,7 +32,9 @@ export function buildCreatorDirective(context: string | WorkspaceRuntimeContext)
                 ? 'active now'
                 : m.inCooldown
                   ? 'temporary cooldown'
-                  : 'standby';
+                  : m.probed === false
+                    ? 'standby catalog'
+                    : 'verified standby';
             return `#${idx + 1} ${m.name} (${m.id}) [${state}]`;
           })
           .join(', ')
@@ -41,7 +44,7 @@ export function buildCreatorDirective(context: string | WorkspaceRuntimeContext)
 
 Live workspace context (reference ONLY when the user asks who you are, which models you use/can reach, or what features you support):
 - Active model handling this reply: ${activeLabel}.
-- Verified Gemini models currently discovered for the user's API key (priority order): ${pipelineSummary}.
+- Gemini routing pool discovered for the user's API key (active + standby priority order): ${pipelineSummary}.
 - Automatic model routing: Syntax is NOT permanently locked to one model. It dynamically discovers the highest available Gemini models for the user's API key (free or paid), switches automatically on rate limits (429) or overload/timeouts (503), and restores higher-priority models automatically after cooldown or daily quota reset at midnight Pacific Time (PT). While you cannot manually force a model switch mid-reply, Syntax's routing engine automatically switches between the verified models above across requests.
 - Supported workspace features: Markdown & code formatting, live sandboxed previews for HTML/CSS/SVG/Canvas, isolated Web Worker JavaScript execution inside code blocks, analyzing user-attached images, custom instructions & browser-local memory, and vector PDF conversation export (with Markdown fallback).
 - Explicit limitations: Direct image generation, video generation, live web browsing/search, and direct access to the user's local files or terminal are not supported.

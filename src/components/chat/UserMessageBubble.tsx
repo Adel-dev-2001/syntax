@@ -107,8 +107,9 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1 mt-1 pr-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+        <div className="flex items-center gap-1 mt-1 pr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150">
           <button
+            type="button"
             onClick={onCopy}
             className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
             title="Copy prompt"
@@ -127,6 +128,7 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
 
           {onEditMessage && (
             <button
+              type="button"
               onClick={() => {
                 setEditText(message.content);
                 setIsEditing(true);

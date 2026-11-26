@@ -18,6 +18,7 @@ import {
   getPreferredActiveModel,
 } from './discovery';
 import { readGeminiSseStream } from './stream';
+import { formatMarkdownToHtml } from '../pdf/markdownToPrintHtml';
 import { STORAGE_KEYS } from '../storageKeys';
 
 describe('Gemini client header auth, real errors, failover, and lazy verification', () => {
@@ -137,19 +138,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(() => new GeminiError('network', 'Offline')).not.toThrow();
   });
 
-  it('drops zero-quota (limit: 0) models on free keys while preserving canonical rank order and selecting the live 200 OK model', async () => {
+  it('drops zero-quota (limit: 0) paid models on free keys while preserving non-zero 429 cooldown recovery order', async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
-      if (url.includes('gemini-4-argon')) {
-        return new Response(
-          JSON.stringify({
-            error: {
-              message:
-                'Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0',
-            },
-          }),
-          { status: 429, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
       if (url.includes('gemini-4-carbon')) {
         return new Response(
           JSON.stringify({ error: { message: 'Resource has been exhausted (429).' } }),
@@ -166,14 +156,6 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     const verification = await verifyCandidatesLazy(
       [
         {
-          id: 'gemini-4-argon',
-          name: 'Gemini 4 Argon',
-          description: 'Gemini 4 Argon',
-          badge: 'Stable',
-          maxTokens: 1_048_576,
-          recommendedFor: 'General',
-        },
-        {
           id: 'gemini-4-carbon',
           name: 'Gemini 4 Carbon',
           description: 'Gemini 4 Carbon',
@@ -182,22 +164,22 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
           recommendedFor: 'General',
         },
         {
-          id: 'gemini-4-hydrogen',
-          name: 'Gemini 4 Hydrogen',
-          description: 'Gemini 4 Hydrogen',
+          id: 'gemini-4-argon',
+          name: 'Gemini 4 Argon',
+          description: 'Gemini 4 Argon',
           badge: 'Stable',
           maxTokens: 1_048_576,
           recommendedFor: 'General',
         },
       ],
-      'AIzaFreeTierKey'
+      'AIzaPaidCooldownKey'
     );
 
     expect(verification.verified).toBe(true);
-    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-carbon', 'gemini-4-hydrogen']);
+    expect(verification.models.map((m) => m.id)).toEqual(['gemini-4-carbon', 'gemini-4-argon']);
     expect(verification.models[1].badge).toBe('Newest');
-    // Right now gemini-4-carbon is cooling, so live 200 OK gemini-4-hydrogen is selected immediately.
-    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
+    // Right now gemini-4-carbon is cooling, so live 200 OK gemini-4-argon is selected immediately.
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-argon');
     // Once cooldown expires, canonical rank order restores gemini-4-carbon automatically.
     clearAllModelCooldowns();
     expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-carbon');
@@ -958,7 +940,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
   });
 
-  it('in Fast & Stable (balanced) mode, keeps #1 flagship on paid keys and pivots directly to fast high-quota Flash-Lite on free keys', async () => {
+  it('keeps #1 flagship on paid keys (even across 503) and pivots directly to fast Flash-Lite on free keys while keeping free reasoning models in the picker', async () => {
     const catalog = [
       {
         id: 'gemini-4-carbon',
@@ -1022,12 +1004,16 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       })
     );
 
-    const freeRes = await verifyCandidatesLazy(catalog, 'AIzaBalancedFreeKey', 'balanced');
+    const freeRes = await verifyCandidatesLazy(catalog, 'AIzaAutoFreeKey');
     expect(freeRes.verified).toBe(true);
     // Only 2 probes: 4-carbon (limit: 0) -> jumps straight to 3.5-flash-lite (200 OK)!
     expect(probedFreeIds).toEqual(['gemini-4-carbon', 'gemini-3.5-flash-lite']);
-    expect(freeRes.models[0].id).toBe('gemini-3.5-flash-lite');
-    expect(freeRes.models[1].id).toBe('gemini-3-flash-preview');
+    // Curated lineup excludes paid-only carbon/argon and keeps 4-hydrogen ready for manual picker.
+    expect(freeRes.models.map((m) => m.id)).toEqual([
+      'gemini-3.5-flash-lite',
+      'gemini-3-flash-preview',
+      'gemini-4-hydrogen',
+    ]);
 
     // Paid key confirms #1 gemini-4-carbon on the very first probe without pivoting.
     const probedPaidIds: string[] = [];
@@ -1043,7 +1029,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       })
     );
 
-    const paidRes = await verifyCandidatesLazy(catalog, 'AIzaBalancedPaidKey', 'balanced');
+    const paidRes = await verifyCandidatesLazy(catalog, 'AIzaAutoPaidKey');
     expect(paidRes.verified).toBe(true);
     expect(probedPaidIds).toEqual(['gemini-4-carbon']);
     expect(paidRes.models[0].id).toBe('gemini-4-carbon');
@@ -1072,7 +1058,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       })
     );
 
-    const paid503Res = await verifyCandidatesLazy(catalog, 'AIzaPaid503Key', 'balanced');
+    const paid503Res = await verifyCandidatesLazy(catalog, 'AIzaPaid503Key');
     expect(paid503Res.verified).toBe(true);
     expect(probedPaid503Ids).toEqual(['gemini-4-carbon', 'gemini-4-argon']);
     expect(paid503Res.models[0].id).toBe('gemini-4-carbon');
@@ -1080,10 +1066,19 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(getPreferredActiveModel(paid503Res.models)).toBe('gemini-4-argon');
   });
 
-  it('skips and prunes a per-model 403 restricted model mid-chain while still failing on explicit 401/API_KEY_INVALID, and uses medium thinkingLevel in latest mode', async () => {
+  it('prioritizes a manually pinned model first with medium Gen-4 thinking, skips per-model 403 mid-chain, and fails on explicit API_KEY_INVALID', async () => {
     localStorage.setItem(
       STORAGE_KEYS.LIVE_MODELS,
       JSON.stringify([
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Auto default',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+          probed: true,
+        },
         {
           id: 'gemini-4-argon-restricted',
           name: 'Gemini 4 Argon Restricted',
@@ -1105,7 +1100,9 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       ])
     );
 
+    const triedUrls: string[] = [];
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      triedUrls.push(url);
       if (url.includes('gemini-4-argon-restricted')) {
         return new Response(
           JSON.stringify({
@@ -1116,6 +1113,14 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
             },
           }),
           { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('gemini-3.5-flash-lite')) {
+        return new Response(
+          JSON.stringify({
+            error: { code: 503, message: 'Temporary overload', status: 'UNAVAILABLE' },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
         );
       }
       return new Response(
@@ -1132,17 +1137,22 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     const res = await sendGeminiChat({
       apiKey: 'AIzaPaidRestrictedMidChainKey',
       model: 'gemini-4-argon-restricted',
-      routingMode: 'latest',
+      pinnedModel: true,
       messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
       stream: false,
     });
 
+    // Manually pinned model is tried FIRST even though gemini-3.5-flash-lite is #1 in LIVE_MODELS
+    expect(triedUrls[0]).toContain('gemini-4-argon-restricted');
     expect(res.modelUsed).toBe('gemini-4-neon');
     expect(res.text).toBe('Answered by Gemini 4 Neon');
     // Restricted 403 model was pruned cleanly from cached routing list
-    expect(getCachedAvailableModels().map((m) => m.id)).toEqual(['gemini-4-neon']);
+    expect(getCachedAvailableModels().map((m) => m.id)).toEqual([
+      'gemini-3.5-flash-lite',
+      'gemini-4-neon',
+    ]);
 
-    // Latest First mode uses thinkingLevel: 'medium' on Gemini 4+ and honest standby context
+    // Pinned Gen-4 chat uses thinkingLevel: 'medium' and honest standby context
     const neonCall = fetchMock.mock.calls.find(([u]) => String(u).includes('gemini-4-neon')) as [
       string,
       RequestInit,
@@ -1173,5 +1183,96 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
         stream: false,
       })
     ).rejects.toMatchObject({ name: 'GeminiError', kind: 'invalid_key' });
+  });
+
+  it('recovers SSE parsing after a corrupted event, respects pinned -latest aliases, fails fast on region 400 probes, and protects URLs/code in PDF HTML', async () => {
+    const encoder = new TextEncoder();
+    const mixedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {corrupted-json\n\n' +
+              'data: {"candidates":[{"content":{"parts":[{"text":"Recovered token"}]},"finishReason":"STOP"}]}\n\n'
+          )
+        );
+        controller.close();
+      },
+    });
+    const streamRes = await readGeminiSseStream(
+      new Response(mixedStream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+      () => {}
+    );
+    expect(streamRes.text).toBe('Recovered token');
+
+    // Explicitly pinning a -latest alias places it first while keeping other -latest aliases last
+    const pinnedLatestOrder = orderFailoverModels(
+      [
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Primary',
+          badge: 'Lite',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+        },
+        {
+          id: 'gemini-flash-latest',
+          name: 'Gemini Flash Latest',
+          description: 'Alias',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fallback',
+        },
+        {
+          id: 'gemini-pro-latest',
+          name: 'Gemini Pro Latest',
+          description: 'Alias 2',
+          badge: 'Pro',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fallback',
+        },
+      ],
+      'gemini-flash-latest'
+    );
+    expect(pinnedLatestOrder).toEqual([
+      'gemini-flash-latest',
+      'gemini-3.5-flash-lite',
+      'gemini-pro-latest',
+    ]);
+
+    // Region-blocked HTTP 400 throws immediately on probe #1 without retrying
+    const regionFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: 400, message: 'User location is not supported for the API use.' },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', regionFetch);
+    await expect(
+      verifyCandidatesLazy(
+        [
+          {
+            id: 'gemini-4-hydrogen',
+            name: 'Gemini 4 Hydrogen',
+            description: 'Gen 4',
+            badge: 'Stable',
+            maxTokens: 1_048_576,
+            recommendedFor: 'General',
+          },
+        ],
+        'AIzaRegionBlockedKey'
+      )
+    ).rejects.toMatchObject({ name: 'GeminiError', kind: 'region' });
+    expect(regionFetch).toHaveBeenCalledTimes(1);
+
+    // PDF markdown formatter preserves '*' inside link href attributes and inline code spans
+    const pdfHtml = formatMarkdownToHtml(
+      'See [docs](https://example.com/glob/*) for *details* and `a * b * c`.'
+    );
+    expect(pdfHtml).toContain('href="https://example.com/glob/*"');
+    expect(pdfHtml).toContain('>a * b * c</code>');
+    expect(pdfHtml).toContain('>details</em>');
   });
 });

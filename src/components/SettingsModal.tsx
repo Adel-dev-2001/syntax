@@ -63,7 +63,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setConfirmDialog,
     handleClearKey,
     handleTestApiKey,
-    handleSelectRoutingMode,
+    handleSelectPreferredModel,
     handleAddMemory,
     handleStartEditMemory,
     handleSaveEditMemory,
@@ -109,13 +109,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/50 dark:bg-black/75 backdrop-blur-md animate-fade-in select-none">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/50 dark:bg-black/75 backdrop-blur-md animate-fade-in select-none"
+    >
       <div className="w-full max-w-3xl rounded-3xl bg-white dark:bg-[#141418] border border-zinc-200 dark:border-white/10 shadow-2xl flex flex-col md:flex-row h-[600px] max-h-[90vh] overflow-hidden">
         <SettingsSidebarNav
           tabs={tabs}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          hasApiKey={Boolean(formData.apiKey)}
+          hasApiKey={Boolean(formData.apiKey.trim())}
         />
 
         <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#141418]">
@@ -156,7 +161,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 testMessage={testMessage}
                 modelList={modelList}
                 onSelectTheme={handleSelectTheme}
-                onSelectRoutingMode={handleSelectRoutingMode}
+                onSelectPreferredModel={handleSelectPreferredModel}
                 onTestApiKey={() => void handleTestApiKey()}
                 onClearKey={handleClearKey}
               />

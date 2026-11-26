@@ -4,14 +4,18 @@ import {
   RefObject,
   SetStateAction,
   useCallback,
+  useEffect,
+  useRef,
   useState,
 } from 'react';
-import { GeminiError, sendGeminiChat } from '../../services/geminiApi';
+import { DEFAULT_FREE_MODELS, GeminiError, sendGeminiChat } from '../../services/geminiApi';
 import { AppSettings, ChatMessage, ChatSession } from '../../types/chat';
 import { AddToastFn } from '../useToasts';
 import { GeminiChatResponse } from '../../services/geminiApi';
 import { buildSystemInstructionFromSettings } from './buildSystemInstruction';
 import { computeTypewriterStep, revealLocalMessageToSession } from './typewriterReveal';
+
+const FALLBACK_MODEL_ID = DEFAULT_FREE_MODELS[0]?.id || 'gemini-3.5-flash-lite';
 
 interface UseChatTurnExecutorParams {
   setSessions: Dispatch<SetStateAction<ChatSession[]>>;
@@ -38,6 +42,17 @@ export function useChatTurnExecutor({
 }: UseChatTurnExecutorParams) {
   const [loadingSessionIds, setLoadingSessionIds] = useState<Record<string, boolean>>({});
   const [thinkingSessionIds, setThinkingSessionIds] = useState<Record<string, boolean>>({});
+  const activeCleanupsRef = useRef<Set<() => void>>(new Set());
+
+  useEffect(() => {
+    const cleanups = activeCleanupsRef.current;
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup();
+      }
+      cleanups.clear();
+    };
+  }, []);
 
   const executeChatTurn = useCallback(
     async (targetSessionId: string, historyMessages: ChatMessage[]) => {
@@ -48,7 +63,7 @@ export function useChatTurnExecutor({
       let hasCreatedStreamBubble = false;
       let targetStreamText = '';
       let displayedLength = 0;
-      let latestStreamModel = settings.selectedModel || 'gemini-2.5-flash';
+      let latestStreamModel = settings.selectedModel || FALLBACK_MODEL_ID;
       let streamCompleted = false;
       let finalExtra: Partial<ChatMessage> | undefined;
       let streamIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -65,6 +80,7 @@ export function useChatTurnExecutor({
       };
 
       const stopSmoother = () => {
+        activeCleanupsRef.current.delete(stopSmoother);
         if (streamIntervalId) {
           clearInterval(streamIntervalId);
           streamIntervalId = null;
@@ -139,6 +155,7 @@ export function useChatTurnExecutor({
 
       const startSmootherLoop = () => {
         if (streamIntervalId) return;
+        activeCleanupsRef.current.add(stopSmoother);
 
         if (typeof document !== 'undefined') {
           const onVisChange = () => {
@@ -205,13 +222,15 @@ export function useChatTurnExecutor({
       };
 
       try {
+        const explicitModel = settings.preferredModelId?.trim() || '';
+        const targetModel = explicitModel || settings.selectedModel;
         const response = await sendGeminiChat({
           apiKey: settings.apiKey,
-          model: settings.selectedModel,
+          model: targetModel,
           messages: historyMessages,
           systemInstruction: buildSystemInstructionFromSettings(settings),
           temperature: settings.temperature,
-          routingMode: settings.routingMode || 'balanced',
+          pinnedModel: Boolean(explicitModel),
           stream: settings.streamResponse !== false,
           onToken: handleLiveToken,
         });
@@ -219,7 +238,7 @@ export function useChatTurnExecutor({
         clearThinking();
         handleModelResponseNotifications(response);
 
-        const finalModel = response.modelUsed || settings.selectedModel || 'gemini-2.5-flash';
+        const finalModel = response.modelUsed || settings.selectedModel || FALLBACK_MODEL_ID;
 
         if (hasCreatedStreamBubble) {
           targetStreamText = response.text;
@@ -253,6 +272,10 @@ export function useChatTurnExecutor({
             persistSessions,
             activeSessionIdRef,
             scrollContainerRef,
+            registerCleanup: (fn) => {
+              activeCleanupsRef.current.add(fn);
+              return () => activeCleanupsRef.current.delete(fn);
+            },
           });
         }
       } catch (err: unknown) {
@@ -265,21 +288,15 @@ export function useChatTurnExecutor({
         addToast('warning', 'Request failed', errMessage);
 
         if (hasCreatedStreamBubble) {
-          upsertAssistantMessage(
-            targetStreamText,
-            settings.selectedModel || 'gemini-2.5-flash',
-            false,
-            true,
-            {
-              latencyMs: 0,
-              tokensEstimated: Math.round(targetStreamText.length / 4),
-              interruptedReason: errMessage,
-            }
-          );
+          upsertAssistantMessage(targetStreamText, latestStreamModel, false, true, {
+            latencyMs: 0,
+            tokensEstimated: Math.round(targetStreamText.length / 4),
+            interruptedReason: errMessage,
+          });
         } else {
           upsertAssistantMessage(
             errMessage,
-            settings.selectedModel || 'gemini-2.5-flash',
+            settings.selectedModel || FALLBACK_MODEL_ID,
             false,
             false,
             {

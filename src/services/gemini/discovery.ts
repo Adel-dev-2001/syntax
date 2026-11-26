@@ -1,4 +1,4 @@
-import { GeminiModelInfo, ModelRoutingMode } from '../../types/chat';
+import { GeminiModelInfo } from '../../types/chat';
 import { geminiFetch } from './client';
 import {
   MAX_MODEL_LIST_PAGES,
@@ -25,16 +25,17 @@ import { STORAGE_KEYS } from '../storageKeys';
 
 export const DISCOVERED_MODELS_KEY = STORAGE_KEYS.LIVE_MODELS;
 const inFlightFetches = new Map<string, Promise<LiveFetchResult>>();
+let cacheEpoch = 0;
 
 interface StoredVerifiedMeta {
   sig?: string;
   fingerprint?: string;
-  routingMode?: ModelRoutingMode;
   ptDay?: string;
   verifiedAt?: number;
 }
 
 export function clearVerifiedModelsCache(): void {
+  cacheEpoch += 1;
   safeStorage.remove(STORAGE_KEYS.LIVE_MODELS, 'local');
   safeStorage.remove(STORAGE_KEYS.VERIFIED_MODELS_SIG, 'local');
 }
@@ -157,19 +158,18 @@ export interface LiveFetchResult {
 async function runFetchLiveAvailableModels(
   trimmedKey: string,
   forceRefresh: boolean,
-  routingMode: ModelRoutingMode
+  requestEpoch: number
 ): Promise<LiveFetchResult> {
   const fingerprint = await computeKeyFingerprint(trimmedKey);
   const ptDay = getPacificDateKey();
   const cached = readStoredVerifiedCache();
 
-  // Short-circuit immediately after Test key / recent sync for the exact same key & routing mode.
+  // Short-circuit immediately after Test key / recent sync for the exact same key.
   if (
     !forceRefresh &&
     fingerprint &&
     cached &&
     cached.meta.fingerprint === fingerprint &&
-    cached.meta.routingMode === routingMode &&
     cached.meta.ptDay === ptDay &&
     typeof cached.meta.verifiedAt === 'number' &&
     Date.now() - cached.meta.verifiedAt < SYNC_FRESH_SHORT_CIRCUIT_MS
@@ -184,7 +184,7 @@ async function runFetchLiveAvailableModels(
   }
 
   const signature = fingerprint
-    ? `v9:${routingMode}:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v10:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
 
   if (
@@ -205,27 +205,31 @@ async function runFetchLiveAvailableModels(
       cached.models.find((m) => !m.unverified && !hasDailyQuotaHitToday(m.id)) || cached.models[0];
     const singleOutcome = await probeSingleCandidate(probeTarget, trimmedKey);
     if (singleOutcome.status === 'ok') {
-      safeStorage.set(
-        STORAGE_KEYS.VERIFIED_MODELS_SIG,
-        JSON.stringify({ sig: signature, fingerprint, routingMode, ptDay, verifiedAt: Date.now() }),
-        'local'
-      );
+      if (requestEpoch === cacheEpoch) {
+        safeStorage.set(
+          STORAGE_KEYS.VERIFIED_MODELS_SIG,
+          JSON.stringify({ sig: signature, fingerprint, ptDay, verifiedAt: Date.now() }),
+          'local'
+        );
+      }
       return { models: cached.models, unverified: false };
     }
   }
 
-  const verifiedResult = await verifyCandidatesLazy(ranked, trimmedKey, routingMode);
-  if (verifiedResult.verified) {
-    safeStorage.set(STORAGE_KEYS.LIVE_MODELS, JSON.stringify(verifiedResult.models), 'local');
-    if (signature) {
-      safeStorage.set(
-        STORAGE_KEYS.VERIFIED_MODELS_SIG,
-        JSON.stringify({ sig: signature, fingerprint, routingMode, ptDay, verifiedAt: Date.now() }),
-        'local'
-      );
+  const verifiedResult = await verifyCandidatesLazy(ranked, trimmedKey);
+  if (requestEpoch === cacheEpoch) {
+    if (verifiedResult.verified) {
+      safeStorage.set(STORAGE_KEYS.LIVE_MODELS, JSON.stringify(verifiedResult.models), 'local');
+      if (signature) {
+        safeStorage.set(
+          STORAGE_KEYS.VERIFIED_MODELS_SIG,
+          JSON.stringify({ sig: signature, fingerprint, ptDay, verifiedAt: Date.now() }),
+          'local'
+        );
+      }
+    } else {
+      clearVerifiedModelsCache();
     }
-  } else {
-    clearVerifiedModelsCache();
   }
 
   return {
@@ -236,36 +240,36 @@ async function runFetchLiveAvailableModels(
 
 export async function fetchLiveAvailableModels(
   apiKey: string,
-  forceRefresh: boolean = false,
-  routingMode: ModelRoutingMode = 'balanced'
+  forceRefresh: boolean = false
 ): Promise<LiveFetchResult> {
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     return { models: SEED_MODELS, unverified: true };
   }
 
-  const inFlightKey = `${trimmedKey}:${routingMode}`;
-  const existing = inFlightFetches.get(inFlightKey);
+  const existing = inFlightFetches.get(trimmedKey);
   if (existing && !forceRefresh) {
     return existing;
   }
 
-  const request = runFetchLiveAvailableModels(trimmedKey, forceRefresh, routingMode).finally(() => {
-    if (inFlightFetches.get(inFlightKey) === request) {
-      inFlightFetches.delete(inFlightKey);
+  const requestEpoch = ++cacheEpoch;
+  const request = runFetchLiveAvailableModels(trimmedKey, forceRefresh, requestEpoch).finally(
+    () => {
+      if (inFlightFetches.get(trimmedKey) === request) {
+        inFlightFetches.delete(trimmedKey);
+      }
     }
-  });
-  inFlightFetches.set(inFlightKey, request);
+  );
+  inFlightFetches.set(trimmedKey, request);
   return request;
 }
 
 export async function syncLiveModelsWithGoogle(
   apiKey: string,
   previousModels: GeminiModelInfo[],
-  currentSelectedModelId: string,
-  routingMode: ModelRoutingMode = 'balanced'
+  currentSelectedModelId: string
 ): Promise<LiveModelSyncResult> {
-  const result = await fetchLiveAvailableModels(apiKey, false, routingMode);
+  const result = await fetchLiveAvailableModels(apiKey, false);
   const prevIds = new Set(previousModels.map((m) => m.id));
   const nextIds = new Set(result.models.map((m) => m.id));
 
@@ -293,10 +297,7 @@ export async function syncLiveModelsWithGoogle(
   };
 }
 
-export async function testGeminiConnection(
-  apiKey: string,
-  routingMode: ModelRoutingMode = 'balanced'
-): Promise<GeminiConnectionResult> {
+export async function testGeminiConnection(apiKey: string): Promise<GeminiConnectionResult> {
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     return {
@@ -306,7 +307,7 @@ export async function testGeminiConnection(
   }
 
   try {
-    const result = await fetchLiveAvailableModels(trimmedKey, true, routingMode);
+    const result = await fetchLiveAvailableModels(trimmedKey, true);
     if (result.unverified) {
       return {
         success: false,
@@ -319,15 +320,11 @@ export async function testGeminiConnection(
 
     const preferredId = getPreferredActiveModel(result.models);
     const activeModel = result.models.find((m) => m.id === preferredId) || result.models[0];
-    const topModel = result.models[0];
-    const isTemporarilyBackedOff = Boolean(topModel && activeModel.id !== topModel.id);
     return {
       success: true,
       unverified: false,
       models: result.models,
-      message: isTemporarilyBackedOff
-        ? `Connected - Active engine: ${activeModel.name} (${topModel.name} busy on Google, auto-recovering)`
-        : `Connected - Active engine: ${activeModel.name}`,
+      message: `Connected - Active engine: ${activeModel.name}`,
     };
   } catch (err: unknown) {
     if (err instanceof GeminiError) {

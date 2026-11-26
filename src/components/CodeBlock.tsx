@@ -29,7 +29,26 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const fullscreenIframeRef = useRef<HTMLIFrameElement>(null);
+  const mountedRef = useRef(true);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { executeSandboxedJavaScript } = useSandboxRunner();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+    };
+  }, []);
+
+  const scheduleIframeFocus = (delayMs: number) => {
+    if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+    focusTimerRef.current = setTimeout(() => {
+      (isFullscreen ? fullscreenIframeRef.current : iframeRef.current)?.focus();
+    }, delayMs);
+  };
 
   const cleanLang = (language || '').toLowerCase().trim();
 
@@ -66,17 +85,22 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
   );
 
   useEffect(() => {
-    if (activeTab === 'preview' && isInteractiveApp && iframeRef.current) {
-      setTimeout(() => {
-        iframeRef.current?.focus();
-      }, 100);
+    if (activeTab === 'preview' && isInteractiveApp) {
+      const target = isFullscreen ? fullscreenIframeRef.current : iframeRef.current;
+      if (target) {
+        if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = setTimeout(() => {
+          target.focus();
+        }, 100);
+      }
     }
-  }, [activeTab, refreshKey, isInteractiveApp]);
+  }, [activeTab, refreshKey, isInteractiveApp, isFullscreen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsFullscreen(false);
+        setIsPaused(false);
       }
     };
     const handleMessage = (e: MessageEvent) => {
@@ -91,6 +115,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
         e.data && typeof e.data === 'object' ? (e.data as { type?: unknown }).type : null;
       if (msgType === SANDBOX_MESSAGE_TYPES.EXIT_FULLSCREEN) {
         setIsFullscreen(false);
+        setIsPaused(false);
       }
     };
 
@@ -105,8 +130,12 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(code);
+      if (!mountedRef.current) return;
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        if (mountedRef.current) setCopied(false);
+      }, 2000);
     } catch (err: unknown) {
       logger.error('Failed to copy code:', err instanceof Error ? err.message : err);
     }
@@ -131,16 +160,19 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
   };
 
   const handleTogglePause = () => {
-    setIsPaused((prev) => {
-      const next = !prev;
-      const msg = {
-        type: next ? SANDBOX_MESSAGE_TYPES.PAUSE : SANDBOX_MESSAGE_TYPES.RESUME,
-      };
-      // Target origin is '*' because sandboxed srcdoc iframes have an opaque ('null') origin.
-      iframeRef.current?.contentWindow?.postMessage(msg, '*');
-      fullscreenIframeRef.current?.contentWindow?.postMessage(msg, '*');
-      return next;
-    });
+    const next = !isPaused;
+    setIsPaused(next);
+    const msg = {
+      type: next ? SANDBOX_MESSAGE_TYPES.PAUSE : SANDBOX_MESSAGE_TYPES.RESUME,
+    };
+    // Target origin is '*' because sandboxed srcdoc iframes have an opaque ('null') origin.
+    const activeIframe = isFullscreen ? fullscreenIframeRef.current : iframeRef.current;
+    activeIframe?.contentWindow?.postMessage(msg, '*');
+  };
+
+  const handleSetFullscreen = (next: boolean) => {
+    setIsFullscreen(next);
+    setIsPaused(false);
   };
 
   const handleOpenNewTab = () => {
@@ -155,53 +187,61 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
     }
   };
 
-  const handleSwitchToRun = async () => {
-    if (activeTab === 'preview') return;
-    setIsPaused(false);
-
-    if (isInteractiveApp) {
-      setActiveTab('preview');
-      setRefreshKey((k) => k + 1);
-      setTimeout(() => {
-        iframeRef.current?.focus();
-      }, 100);
-      return;
-    }
-
-    if (isRunnableScript) {
-      setIsRunning(true);
-      const startTime = performance.now();
-      try {
-        const result = await executeSandboxedJavaScript(code);
-        const durationMs = Math.round((performance.now() - startTime) * 10) / 10;
-        setOutput({
-          text:
-            result.logs.length > 0
-              ? result.logs.join('\n')
-              : '[Code executed successfully with exit code 0]',
-          isError: result.isError,
-          durationMs,
-        });
-      } catch (err: unknown) {
-        setOutput({
-          text: `Error: ${err instanceof Error ? err.message : 'Execution failed'}`,
-          isError: true,
-          durationMs: Math.round(performance.now() - startTime),
-        });
-      } finally {
+  const executeJsSnippet = async () => {
+    if (isRunning) return;
+    setIsRunning(true);
+    const startTime = performance.now();
+    try {
+      const result = await executeSandboxedJavaScript(code);
+      if (!mountedRef.current) return;
+      const durationMs = Math.round((performance.now() - startTime) * 10) / 10;
+      setOutput({
+        text:
+          result.logs.length > 0
+            ? result.logs.join('\n')
+            : '[Code executed successfully with exit code 0]',
+        isError: result.isError,
+        durationMs,
+      });
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      setOutput({
+        text: `Error: ${err instanceof Error ? err.message : 'Execution failed'}`,
+        isError: true,
+        durationMs: Math.round(performance.now() - startTime),
+      });
+    } finally {
+      if (mountedRef.current) {
         setIsRunning(false);
         setActiveTab('preview');
       }
     }
   };
 
+  const handleSwitchToRun = async () => {
+    if (activeTab === 'preview' || isRunning) return;
+    setIsPaused(false);
+
+    if (isInteractiveApp) {
+      setActiveTab('preview');
+      setRefreshKey((k) => k + 1);
+      scheduleIframeFocus(100);
+      return;
+    }
+
+    if (isRunnableScript) {
+      await executeJsSnippet();
+    }
+  };
+
   const handleRestart = () => {
+    if (isRunning) return;
     setRefreshKey((k) => k + 1);
     setIsPaused(false);
     if (isRunnableScript) {
-      void handleSwitchToRun();
+      void executeJsSnippet();
     } else {
-      setTimeout(() => iframeRef.current?.focus(), 50);
+      scheduleIframeFocus(50);
     }
   };
 
@@ -223,7 +263,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
         onSelectRunTab={() => void handleSwitchToRun()}
         onRestart={handleRestart}
         onTogglePause={handleTogglePause}
-        onFullscreen={() => setIsFullscreen(true)}
+        onFullscreen={() => handleSetFullscreen(true)}
         onOpenNewTab={handleOpenNewTab}
         onDownload={handleDownload}
         onCopy={() => void handleCopy()}
@@ -264,7 +304,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
           onTogglePause={handleTogglePause}
           onRestart={handleRestart}
           onOpenNewTab={handleOpenNewTab}
-          onExitFullscreen={() => setIsFullscreen(false)}
+          onExitFullscreen={() => handleSetFullscreen(false)}
         />
       )}
     </div>

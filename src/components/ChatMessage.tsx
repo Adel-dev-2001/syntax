@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChatMessage as ChatMessageType, GeminiModelInfo } from '../types/chat';
 import { logger } from '../services/logger';
 import { Copy, Check, Sparkles } from 'lucide-react';
@@ -37,16 +37,27 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   onRetry,
 }) => {
   const [copiedRole, setCopiedRole] = useState<'assistant' | 'user' | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const replyModelLabel =
     !message.error && message.role === 'assistant'
       ? formatReplyModelLabel(message.model, availableModels)
       : '';
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const handleCopyContent = async (target: 'assistant' | 'user') => {
     try {
       await navigator.clipboard.writeText(message.content);
       setCopiedRole(target);
-      setTimeout(() => setCopiedRole((prev) => (prev === target ? null : prev)), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(
+        () => setCopiedRole((prev) => (prev === target ? null : prev)),
+        2000
+      );
     } catch (err: unknown) {
       logger.error('Failed to copy message content:', err instanceof Error ? err.message : err);
     }

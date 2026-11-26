@@ -14,15 +14,12 @@ export function getExecutableHtml(code: string): string {
   const hasDoctype = /<!doctype/i.test(code) || /<html[\s>]/i.test(code);
 
   if (hasDoctype) {
-    if (/<head>/i.test(code)) {
-      return code.replace(/<head>/i, (head) => `${head}${pauseInterceptorScript}`);
+    if (/<head(?:\s[^>]*)?>/i.test(code)) {
+      return code.replace(/(<head(?:\s[^>]*)?>)/i, (head) => `${head}${pauseInterceptorScript}`);
     }
-    if (/<head[^>]*>/i.test(code)) {
-      return code.replace(/(<head[^>]*>)/i, (head) => `${head}${pauseInterceptorScript}`);
-    }
-    if (/<html[^>]*>/i.test(code)) {
+    if (/<html(?:\s[^>]*)?>/i.test(code)) {
       return code.replace(
-        /(<html[^>]*>)/i,
+        /(<html(?:\s[^>]*)?>)/i,
         (htmlTag) => `${htmlTag}<head>${pauseInterceptorScript}</head>`
       );
     }

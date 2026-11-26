@@ -46,7 +46,7 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => setFormData({ ...formData, memoryEnabled: !formData.memoryEnabled })}
+          onClick={() => setFormData((prev) => ({ ...prev, memoryEnabled: !prev.memoryEnabled }))}
           className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
             formData.memoryEnabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
           }`}
@@ -126,6 +126,16 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
                       type="text"
                       value={editingMemoryText}
                       onChange={(e) => setEditingMemoryText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          onSaveEditMemory();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setEditingMemoryId(null);
+                        }
+                      }}
                       className="flex-1 bg-zinc-50 dark:bg-black/50 border border-indigo-500 rounded-lg px-2.5 py-1 text-xs text-zinc-900 dark:text-white focus:outline-none"
                       autoFocus
                     />

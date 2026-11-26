@@ -58,10 +58,18 @@ export function formatMarkdownToHtml(content: string): string {
     }
   );
 
-  // Inline code
-  text = text.replace(
-    /`([^`]+)`/g,
-    '<code style="background: #f1f5f9; color: #4338ca; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 12px; border: 1px solid #e2e8f0;">$1</code>'
+  // Protect inline code spans before link/bold/italic transforms so syntax inside code stays intact.
+  const inlineTokens: string[] = [];
+  const stashToken = (html: string): string => {
+    const idx = inlineTokens.length;
+    inlineTokens.push(html);
+    return `@@SYNTAX_INLINE_${idx}@@`;
+  };
+
+  text = text.replace(/`([^`]+)`/g, (_, codeText) =>
+    stashToken(
+      `<code style="background: #f1f5f9; color: #4338ca; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 12px; border: 1px solid #e2e8f0;">${codeText}</code>`
+    )
   );
 
   // Headings
@@ -79,15 +87,15 @@ export function formatMarkdownToHtml(content: string): string {
   );
 
   // Replace external markdown image links with text references instead of loading remote assets.
-  text = text.replace(
-    /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<span style="color: #64748b; font-style: italic;">[External image omitted: $2]</span>'
+  text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (_, _alt, url) =>
+    stashToken(
+      `<span style="color: #64748b; font-style: italic;">[External image omitted: ${url}]</span>`
+    )
   );
 
-  // Safe HTTP(S) markdown links
-  text = text.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<a href="$2" style="color: #4338ca; text-decoration: underline;">$1</a>'
+  // Safe HTTP(S) markdown links stashed before bold/italic so '*' inside URLs never breaks href.
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) =>
+    stashToken(`<a href="${url}" style="color: #4338ca; text-decoration: underline;">${label}</a>`)
   );
 
   // Bold and italic
@@ -112,7 +120,8 @@ export function formatMarkdownToHtml(content: string): string {
   text = text.replace(/\r?\n\r?\n/g, '<div style="height: 8px;"></div>');
   text = text.replace(/\r?\n/g, '<br/>');
 
-  // Restore extracted code blocks
+  // Restore stashed inline tokens and fenced code blocks
+  text = text.replace(/@@SYNTAX_INLINE_(\d+)@@/g, (_, idx) => inlineTokens[Number(idx)] || '');
   text = text.replace(/@@SYNTAX_CODE_BLOCK_(\d+)@@/g, (_, idx) => codeBlocks[Number(idx)] || '');
 
   return text;

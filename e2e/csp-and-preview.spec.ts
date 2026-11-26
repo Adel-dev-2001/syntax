@@ -98,12 +98,6 @@ test.describe('CSP allowlist and interactive HTML preview sandboxing (R2 & R7 #1
     const htmlCode = [
       '<!doctype html><html><body>',
       '<div id="probe">csp-blocked-check</div>',
-      '<script>',
-      'window.__iframeCspViolations = [];',
-      'document.addEventListener("securitypolicyviolation", function(e) {',
-      '  window.__iframeCspViolations.push(e.violatedDirective + ":" + e.blockedURI);',
-      '});',
-      '</script>',
       '<script src="https://example.com/x.js"></script>',
       '</body></html>',
     ].join('\n');
@@ -125,9 +119,19 @@ test.describe('CSP allowlist and interactive HTML preview sandboxing (R2 & R7 #1
     expect(exampleNetworkHits).toBe(0);
   });
 
-  test('loads allowlisted https://cdnjs.cloudflare.com library inside preview iframe when online', async ({
+  test('loads allowlisted https://cdnjs.cloudflare.com library inside preview iframe', async ({
     page,
   }) => {
+    let cdnNetworkHits = 0;
+    await page.route('https://cdnjs.cloudflare.com/**', async (route) => {
+      cdnNetworkHits += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: 'window._ = { camelCase: function () { return "syntaxCdnAllowed"; } };',
+      });
+    });
+
     const htmlCode = [
       '<!doctype html><html><body>',
       '<div id="lib-out">pending</div>',
@@ -155,5 +159,6 @@ test.describe('CSP allowlist and interactive HTML preview sandboxing (R2 & R7 #1
     await expect(previewFrame.locator('#lib-out')).toHaveText('syntaxCdnAllowed', {
       timeout: 12_000,
     });
+    expect(cdnNetworkHits).toBe(1);
   });
 });

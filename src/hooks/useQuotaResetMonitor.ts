@@ -24,13 +24,14 @@ interface UseQuotaResetMonitorParams {
  * cached model probes refresh automatically when Google daily quotas reset at midnight PT.
  */
 export function useQuotaResetMonitor({
-  apiKey,
+  apiKey: _apiKey,
   availableModelsRef,
   settingsRef,
   setAndPersistSettings,
   addToast,
   onDailyReset,
 }: UseQuotaResetMonitorParams) {
+  void _apiKey;
   const lastPtDayRef = useRef<string>(getPacificDateKey());
 
   useEffect(() => {
@@ -47,22 +48,25 @@ export function useQuotaResetMonitor({
         }
 
         if (storedPtDay !== currentPtDay) {
-          const topModel = availableModelsRef.current[0];
+          const pinnedId = settingsRef.current.preferredModelId?.trim() || '';
+          const targetModel =
+            (pinnedId && availableModelsRef.current.find((m) => m.id === pinnedId)) ||
+            availableModelsRef.current[0];
           const wasInFallbackOrCooldown =
-            Boolean(topModel && settingsRef.current.selectedModel !== topModel.id) ||
-            Boolean(topModel && isModelInCooldown(topModel.id));
+            Boolean(targetModel && settingsRef.current.selectedModel !== targetModel.id) ||
+            Boolean(targetModel && isModelInCooldown(targetModel.id));
 
           clearAllModelCooldowns();
           clearVerifiedModelsCache();
           safeStorage.set(STORAGE_KEYS.LAST_PT_DAY, currentPtDay, 'local');
           lastPtDayRef.current = currentPtDay;
 
-          if (hasApiKey && wasInFallbackOrCooldown && topModel) {
-            setAndPersistSettings((prev) => ({ ...prev, selectedModel: topModel.id }));
+          if (hasApiKey && wasInFallbackOrCooldown && targetModel) {
+            setAndPersistSettings((prev) => ({ ...prev, selectedModel: targetModel.id }));
             addToast(
               'success',
               'Daily quota reset (new day)',
-              `Google daily limits reset at midnight Pacific Time (PT). Restored ${topModel.name}.`
+              `Google daily limits reset at midnight Pacific Time (PT). Restored ${targetModel.name}.`
             );
           }
           if (hasApiKey) {
@@ -82,14 +86,17 @@ export function useQuotaResetMonitor({
         clearVerifiedModelsCache();
 
         if (hasApiKey) {
-          const topModel = availableModelsRef.current[0];
-          if (topModel) {
-            setAndPersistSettings((prev) => ({ ...prev, selectedModel: topModel.id }));
+          const pinnedId = settingsRef.current.preferredModelId?.trim() || '';
+          const targetModel =
+            (pinnedId && availableModelsRef.current.find((m) => m.id === pinnedId)) ||
+            availableModelsRef.current[0];
+          if (targetModel) {
+            setAndPersistSettings((prev) => ({ ...prev, selectedModel: targetModel.id }));
           }
           addToast(
             'success',
             'Daily quota reset (new day)',
-            `Google daily quota reset for the new day (midnight Pacific Time (PT)). Active model set to ${topModel?.name || 'latest model'}.`
+            `Google daily quota reset for the new day (midnight Pacific Time (PT)). Active model set to ${targetModel?.name || 'latest model'}.`
           );
           onDailyReset?.();
         }
@@ -106,5 +113,5 @@ export function useQuotaResetMonitor({
       clearInterval(timer);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [apiKey, addToast, availableModelsRef, onDailyReset, setAndPersistSettings, settingsRef]);
+  }, [addToast, availableModelsRef, onDailyReset, setAndPersistSettings, settingsRef]);
 }

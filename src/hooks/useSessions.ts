@@ -5,15 +5,13 @@ import { safeStorage } from '../services/safeStorage';
 import { STORAGE_KEYS } from '../services/storageKeys';
 import { AddToastFn } from './useToasts';
 
+const EMPTY_MESSAGES: ChatMessage[] = [];
+
 function loadInitialSessions(): {
   sessions: ChatSession[];
   activeSessionId: string | null;
 } {
-  const rawSessions = StorageService.getSessions();
-  const validSessions = rawSessions.filter((s) => s.messages && s.messages.length > 0);
-  if (validSessions.length !== rawSessions.length) {
-    StorageService.saveSessions(validSessions);
-  }
+  const validSessions = StorageService.getSessions();
 
   let activeSessionId: string | null = null;
   if (validSessions.length > 0) {
@@ -31,7 +29,6 @@ export function useSessions(addToast: AddToastFn) {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(
     initialData.activeSessionId
   );
-  const [currentDraftMessages, setCurrentDraftMessages] = useState<ChatMessage[]>([]);
   const activeSessionIdRef = useRef<string | null>(activeSessionId);
   const lastQuotaToastAtRef = useRef<number>(0);
 
@@ -54,11 +51,13 @@ export function useSessions(addToast: AddToastFn) {
         const now = Date.now();
         if (now - lastQuotaToastAtRef.current > 4000) {
           lastQuotaToastAtRef.current = now;
-          addToast(
-            'warning',
-            'Browser storage full',
-            'Conversation history exceeded storage limits. Remove large images or delete older chats.'
-          );
+          queueMicrotask(() => {
+            addToast(
+              'warning',
+              'Browser storage full',
+              'Conversation history exceeded storage limits. Remove large images or delete older chats.'
+            );
+          });
         }
       }
       return result;
@@ -66,33 +65,25 @@ export function useSessions(addToast: AddToastFn) {
     [addToast]
   );
 
-  // Collapse sidebar on small mobile screens if user has no saved preference yet
-  useEffect(() => {
-    const savedSidebar = safeStorage.get(STORAGE_KEYS.SIDEBAR_STATE, 'local');
-    if (savedSidebar === null && typeof window !== 'undefined' && window.innerWidth < 768) {
-      setSidebarOpen(false);
-    }
-  }, []);
-
   const activeSession = activeSessionId
     ? sessions.find((s) => s.id === activeSessionId) || null
     : null;
 
-  const displayMessages = activeSession ? activeSession.messages : currentDraftMessages;
+  const displayMessages = activeSession ? activeSession.messages : EMPTY_MESSAGES;
 
   const handleNewSession = useCallback(() => {
-    if (!activeSessionId && currentDraftMessages.length === 0) return;
+    if (!activeSessionId) return;
     if (activeSession && activeSession.messages.length === 0) return;
 
+    activeSessionIdRef.current = null;
     setActiveSessionId(null);
-    setCurrentDraftMessages([]);
     StorageService.setActiveSessionId('');
-  }, [activeSessionId, activeSession, currentDraftMessages.length]);
+  }, [activeSessionId, activeSession]);
 
   const handleSelectSession = useCallback((id: string) => {
+    activeSessionIdRef.current = id;
     setActiveSessionId(id);
     StorageService.setActiveSessionId(id);
-    setCurrentDraftMessages([]);
   }, []);
 
   const handleDeleteSession = useCallback(
@@ -104,8 +95,8 @@ export function useSessions(addToast: AddToastFn) {
       });
 
       if (activeSessionId === id) {
+        activeSessionIdRef.current = null;
         setActiveSessionId(null);
-        setCurrentDraftMessages([]);
         StorageService.setActiveSessionId('');
       }
     },
@@ -153,9 +144,9 @@ export function useSessions(addToast: AddToastFn) {
   }, []);
 
   const resetAllSessionsState = useCallback(() => {
+    activeSessionIdRef.current = null;
     setSessions([]);
     setActiveSessionId(null);
-    setCurrentDraftMessages([]);
   }, []);
 
   return {

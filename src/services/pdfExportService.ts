@@ -91,6 +91,7 @@ export async function exportConversationToPdf(session: ChatSession): Promise<voi
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;" />
   <title>Syntax_${escapeHtml(safeFileTitle)}</title>
   <style>
     * {

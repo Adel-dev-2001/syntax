@@ -25,6 +25,7 @@ interface RevealLocalMessageParams {
   persistSessions: (nextSessions: ChatSession[]) => void;
   activeSessionIdRef: MutableRefObject<string | null>;
   scrollContainerRef: RefObject<HTMLDivElement>;
+  registerCleanup?: (cleanup: () => void) => () => void;
 }
 
 /**
@@ -42,6 +43,7 @@ export async function revealLocalMessageToSession({
   persistSessions,
   activeSessionIdRef,
   scrollContainerRef,
+  registerCleanup,
 }: RevealLocalMessageParams): Promise<void> {
   const initialAssistantMsg: ChatMessage = {
     id: msgId,
@@ -99,15 +101,30 @@ export async function revealLocalMessageToSession({
   let charIndex = 0;
 
   await new Promise<void>((resolve) => {
+    let settled = false;
+    let unregisterCleanup: (() => void) | undefined;
+
+    const cleanupTimers = () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      unregisterCleanup?.();
+      unregisterCleanup = undefined;
+    };
+
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers();
+      resolve();
+    };
+
     const finishImmediately = () => {
       commitFinalContent();
-      resolve();
+      settle();
     };
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        clearInterval(intervalId);
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
         finishImmediately();
       }
     };
@@ -116,8 +133,6 @@ export async function revealLocalMessageToSession({
 
     const intervalId = setInterval(() => {
       if (activeSessionIdRef.current !== targetSessionId || document.hidden) {
-        clearInterval(intervalId);
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
         finishImmediately();
         return;
       }
@@ -145,14 +160,14 @@ export async function revealLocalMessageToSession({
       }
 
       if (isDone) {
-        clearInterval(intervalId);
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
         setSessions((prev) => {
           persistSessions(prev);
           return prev;
         });
-        resolve();
+        settle();
       }
     }, 16);
+
+    unregisterCleanup = registerCleanup?.(settle);
   });
 }

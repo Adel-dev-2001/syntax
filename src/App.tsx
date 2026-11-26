@@ -9,6 +9,7 @@ import { ToastContainer } from './components/ToastContainer';
 import { EmptyChatWelcome } from './components/chat/EmptyChatWelcome';
 import { ImageLightboxModal } from './components/chat/ImageLightboxModal';
 import { DeleteChatModal } from './components/chat/DeleteChatModal';
+import { ThinkingIndicator } from './components/chat/ThinkingIndicator';
 import { ChatSession } from './types/chat';
 import { StorageService } from './services/storageService';
 import {
@@ -25,7 +26,7 @@ import { useModelSync } from './hooks/useModelSync';
 import { useQuotaResetMonitor } from './hooks/useQuotaResetMonitor';
 import { useChatStream } from './hooks/useChatStream';
 import { buildDocumentTitle } from './utils/documentTitle';
-import { ArrowDown, Sparkles } from 'lucide-react';
+import { ArrowDown } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { toasts, addToast, dismissToast } = useToasts();
@@ -64,7 +65,6 @@ export const App: React.FC = () => {
     syncError,
   } = useModelSync({
     apiKey: settings.apiKey,
-    routingMode: settings.routingMode || 'balanced',
     settingsRef,
     setAndPersistSettings,
     addToast,
@@ -140,6 +140,10 @@ export const App: React.FC = () => {
   const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
   useEffect(() => {
+    setShowScrollBottom(false);
+  }, [activeSessionId]);
+
+  useEffect(() => {
     scrollToBottom();
   }, [activeSessionId, activeMessageCount, isCurrentChatThinking]);
 
@@ -187,10 +191,18 @@ export const App: React.FC = () => {
         onExportPdf={async (session) => {
           addToast('info', 'Exporting PDF', 'Formatting and generating PDF document...');
           try {
-            await StorageService.exportToPdf(session);
-            addToast('success', 'PDF exported', 'Your conversation PDF has been prepared.');
+            const mode = await StorageService.exportToPdf(session);
+            if (mode === 'pdf') {
+              addToast('success', 'PDF exported', 'Your conversation PDF has been prepared.');
+            } else {
+              addToast(
+                'warning',
+                'Export notice',
+                'PDF print frame was unavailable. Downloaded conversation as Markdown instead.'
+              );
+            }
           } catch {
-            addToast('warning', 'Export notice', 'Exported conversation with Markdown fallback.');
+            addToast('warning', 'Export failed', 'Could not export this conversation.');
           }
         }}
         onTogglePin={handleTogglePin}
@@ -203,6 +215,11 @@ export const App: React.FC = () => {
       <div className="flex-1 flex flex-col h-full min-w-0 relative transition-all duration-300 z-10">
         <ChatHeader
           currentModel={settings.selectedModel}
+          isManualModel={Boolean(
+            settings.preferredModelId &&
+            availableModels.some((m) => m.id === settings.preferredModelId) &&
+            settings.selectedModel === settings.preferredModelId
+          )}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={handleToggleSidebar}
           theme={settings.theme || 'light'}
@@ -235,31 +252,7 @@ export const App: React.FC = () => {
                 />
               ))}
 
-              {isCurrentChatThinking && (
-                <div className="py-3 px-4 w-full animate-fade-in">
-                  <div className="max-w-3xl mx-auto flex gap-3.5 items-center">
-                    <div className="relative flex items-center justify-center w-8 h-8 flex-shrink-0">
-                      <span
-                        className="absolute w-8 h-8 rounded-full bg-indigo-500/20 animate-ping"
-                        style={{ animationDuration: '2s' }}
-                      />
-                      <span
-                        className="absolute w-6 h-6 rounded-full bg-indigo-500/25 animate-ping"
-                        style={{ animationDuration: '2s', animationDelay: '0.5s' }}
-                      />
-                      <span className="absolute w-6 h-6 rounded-full bg-indigo-500/30 animate-pulse" />
-                      <div className="relative w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-400 p-[1.5px] shadow-md shadow-indigo-500/25 flex items-center justify-center">
-                        <div className="w-full h-full rounded-full bg-white dark:bg-[#18181c] flex items-center justify-center">
-                          <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 animate-pulse" />
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 tracking-tight">
-                      Thinking...
-                    </span>
-                  </div>
-                </div>
-              )}
+              {isCurrentChatThinking && <ThinkingIndicator />}
               <div ref={messagesEndRef} />
             </div>
           )}
@@ -295,8 +288,6 @@ export const App: React.FC = () => {
         onSave={(newSettings, saveOptions) => {
           const trimmedNewKey = newSettings.apiKey.trim();
           const keyChanged = trimmedNewKey !== settings.apiKey.trim();
-          const routingChanged =
-            (newSettings.routingMode || 'balanced') !== (settings.routingMode || 'balanced');
 
           if (!trimmedNewKey) {
             clearAllModelCooldowns();
@@ -306,20 +297,31 @@ export const App: React.FC = () => {
               ...newSettings,
               theme: prev.theme || 'light',
               apiKey: '',
+              preferredModelId: '',
               selectedModel: DEFAULT_FREE_MODELS[0].id,
             }));
             return;
           }
 
-          if ((keyChanged || routingChanged) && !saveOptions?.verifiedByTest) {
+          if (keyChanged && !saveOptions?.verifiedByTest) {
             clearAllModelCooldowns();
             clearVerifiedModelsCache();
             setAvailableModels(DEFAULT_FREE_MODELS);
-          } else {
-            const cachedNow = getCachedAvailableModels();
-            if (cachedNow.length > 0) setAvailableModels(cachedNow);
+            setAndPersistSettings((prev) => ({
+              ...newSettings,
+              apiKey: trimmedNewKey,
+              preferredModelId: '',
+              theme: prev.theme || 'light',
+            }));
+            return;
           }
-          setAndPersistSettings((prev) => ({ ...newSettings, theme: prev.theme || 'light' }));
+          const cachedNow = getCachedAvailableModels();
+          if (cachedNow.length > 0) setAvailableModels(cachedNow);
+          setAndPersistSettings((prev) => ({
+            ...newSettings,
+            apiKey: trimmedNewKey,
+            theme: prev.theme || 'light',
+          }));
         }}
         onClearConversations={() => {
           StorageService.clearConversations();

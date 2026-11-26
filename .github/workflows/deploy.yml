@@ -74,7 +74,7 @@ jobs:
         run: npm run e2e -- --project=chromium
 
   deploy:
-    needs: quality
+    needs: [quality, e2e]
     if: github.event_name != 'pull_request'
     permissions:
       contents: read

@@ -106,7 +106,7 @@ test.describe('JavaScript worker runner under production CSP (R1)', () => {
 
   test('terminates infinite loops after ~5000ms while keeping UI thread responsive', async ({
     page,
-  }, testInfo) => {
+  }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -153,8 +153,5 @@ test.describe('JavaScript worker runner under production CSP (R1)', () => {
     expect(hbCount).toBeGreaterThanOrEqual(40);
     expect(cspHits).toEqual([]);
     expect(pageErrors).toEqual([]);
-    console.log(
-      `[js-runner][${testInfo.project.name}] infinite-loop elapsedMs=${elapsedMs} hbCount=${hbCount}`
-    );
   });
 });

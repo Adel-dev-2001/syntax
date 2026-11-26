@@ -19,7 +19,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSendMessage, isLoading }
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       const scrollH = textareaRef.current.scrollHeight;
-      textareaRef.current.style.height = `${Math.min(scrollH, 180)}px`;
+      textareaRef.current.style.height = `${Math.min(scrollH, 160)}px`;
     }
   }, [input]);
 
@@ -87,7 +87,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSendMessage, isLoading }
         <div className="mb-2 px-4 py-2 rounded-full bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-300 text-xs flex items-center justify-between animate-fade-in">
           <span>{fileError}</span>
           <button
+            type="button"
             onClick={() => setFileError(null)}
+            aria-label="Dismiss error"
+            title="Dismiss"
             className="text-red-500 hover:text-red-700 dark:hover:text-white"
           >
             <X className="w-3.5 h-3.5" />
@@ -105,7 +108,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({ onSendMessage, isLoading }
             >
               <img src={img} alt="Attachment" className="w-full h-full object-cover" />
               <button
+                type="button"
                 onClick={() => removeImage(i)}
+                aria-label="Remove attachment"
+                title="Remove attachment"
                 className="absolute top-1 right-1 p-0.5 rounded-full bg-black/80 text-white hover:bg-red-500 transition-colors"
               >
                 <X className="w-3 h-3" />

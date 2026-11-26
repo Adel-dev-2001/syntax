@@ -41,5 +41,16 @@ describe('CodeBlock hardening, worker timeout isolation, and postMessage checks'
       })
     );
     expect(screen.getByText(/Exit fullscreen/i)).toBeInTheDocument();
+    // Only one live preview iframe is mounted while fullscreen is active
+    expect(document.querySelectorAll('iframe')).toHaveLength(1);
+  });
+
+  it('injects pause interceptor into <head> without matching <header> and allows typing in preview inputs', () => {
+    const doc =
+      '<!DOCTYPE html><html><body><header>Title</header><input type="text"/></body></html>';
+    const html = getExecutableHtml(doc);
+    expect(html).toContain('<html><head>');
+    expect(html).toContain('<header>Title</header>');
+    expect(html).toContain("target.tagName === 'INPUT'");
   });
 });

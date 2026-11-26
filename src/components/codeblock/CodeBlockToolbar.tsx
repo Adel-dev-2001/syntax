@@ -75,7 +75,8 @@ export const CodeBlockToolbar: React.FC<CodeBlockToolbarProps> = ({
             <button
               type="button"
               onClick={onSelectRunTab}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium transition-all ${
+              disabled={isRunning}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-sans font-medium transition-all disabled:opacity-60 disabled:cursor-wait ${
                 activeTab === 'preview'
                   ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -101,7 +102,8 @@ export const CodeBlockToolbar: React.FC<CodeBlockToolbarProps> = ({
             <button
               type="button"
               onClick={onRestart}
-              className="px-2 py-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 flex items-center gap-1 text-[11px] transition-colors cursor-pointer"
+              disabled={isRunning}
+              className="px-2 py-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 flex items-center gap-1 text-[11px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
               title="Restart"
             >
               <RotateCcw className="w-3 h-3" />

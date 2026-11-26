@@ -1,18 +1,19 @@
 import { SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { AppSettings } from '../types/chat';
 import { StorageService } from '../services/storageService';
-import { getCachedAvailableModels, isForbiddenOrObsoleteModel } from '../services/geminiApi';
+import {
+  DEFAULT_FREE_MODELS,
+  getCachedAvailableModels,
+  isForbiddenOrObsoleteModel,
+} from '../services/geminiApi';
 
 function loadInitialSettings(): AppSettings {
   const loadedSettings = StorageService.getSettings();
   const cachedModels = getCachedAvailableModels();
 
-  if (
-    !loadedSettings.selectedModel ||
-    loadedSettings.selectedModel === 'Syntax Onboard Engine' ||
-    isForbiddenOrObsoleteModel(loadedSettings.selectedModel)
-  ) {
-    loadedSettings.selectedModel = cachedModels[0]?.id || 'gemini-2.5-flash';
+  if (!loadedSettings.selectedModel || isForbiddenOrObsoleteModel(loadedSettings.selectedModel)) {
+    loadedSettings.selectedModel =
+      cachedModels[0]?.id || DEFAULT_FREE_MODELS[0]?.id || 'gemini-3.5-flash-lite';
     StorageService.saveSettings(loadedSettings);
   }
 
@@ -45,12 +46,10 @@ export function useSettings() {
   }, [settings.theme]);
 
   const setAndPersistSettings = useCallback((action: SetStateAction<AppSettings>) => {
-    setSettings((prev) => {
-      const next = typeof action === 'function' ? action(prev) : action;
-      settingsRef.current = next;
-      StorageService.saveSettings(next);
-      return next;
-    });
+    const next = typeof action === 'function' ? action(settingsRef.current) : action;
+    settingsRef.current = next;
+    StorageService.saveSettings(next);
+    setSettings(next);
   }, []);
 
   const handleSetTheme = useCallback(

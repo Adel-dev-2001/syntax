@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ChatSession } from '../../types/chat';
 
 interface DeleteChatModalProps {
@@ -15,10 +15,22 @@ export const DeleteChatModal: React.FC<DeleteChatModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
+  useEffect(() => {
+    if (!session) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [session, onCancel]);
+
   if (!session) return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Delete chat confirmation"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
       onClick={onCancel}
     >

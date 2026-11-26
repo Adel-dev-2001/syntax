@@ -1,6 +1,7 @@
 import { SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearAllModelCooldowns,
+  clearModelCooldown,
   clearTemporaryModelCooldowns,
   clearVerifiedModelsCache,
   getCachedAvailableModels,
@@ -8,9 +9,10 @@ import {
   testGeminiConnection,
 } from '../services/geminiApi';
 import { DEFAULT_REMEMBER_API_KEY } from '../services/storageKeys';
-import { AppSettings, GeminiModelInfo, MemoryItem, ModelRoutingMode } from '../types/chat';
+import { AppSettings, GeminiModelInfo } from '../types/chat';
 import { ConfirmDialogState } from '../components/settings/DataTab';
 import { SettingsTabType } from '../components/settings/SettingsSidebarNav';
+import { useSettingsMemoryState } from './useSettingsMemoryState';
 import { AddToastFn } from './useToasts';
 
 interface UseSettingsModalStateParams {
@@ -24,8 +26,8 @@ interface UseSettingsModalStateParams {
 }
 
 /**
- * Manages temporary form state, API key connection probing, memory item CRUD,
- * confirmation dialogs, and Escape dismissal for SettingsModal.
+ * Manages temporary form state, API key connection probing, confirmation dialogs,
+ * and Escape dismissal for SettingsModal.
  */
 export function useSettingsModalState({
   isOpen,
@@ -39,6 +41,8 @@ export function useSettingsModalState({
   const [activeTab, setActiveTab] = useState<SettingsTabType>('general');
   const [formData, setFormDataState] = useState<AppSettings>(settings);
   const formDataRef = useRef<AppSettings>(formData);
+  const settingsRef = useRef<AppSettings>(settings);
+  settingsRef.current = settings;
 
   const setFormData = useCallback((action: SetStateAction<AppSettings>) => {
     setFormDataState((prev) => {
@@ -47,6 +51,7 @@ export function useSettingsModalState({
       return next;
     });
   }, []);
+
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [testMessage, setTestMessage] = useState<string>('');
   const [probeReturnedUnverified, setProbeReturnedUnverified] = useState<boolean>(false);
@@ -54,13 +59,13 @@ export function useSettingsModalState({
     availableModels && availableModels.length > 0 ? availableModels : getCachedAvailableModels()
   );
 
-  const [newMemoryText, setNewMemoryText] = useState('');
-  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
-  const [editingMemoryText, setEditingMemoryText] = useState('');
   const [showKeyPassword, setShowKeyPassword] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const wasOpenRef = useRef(false);
   const testRunIdRef = useRef(0);
+
+  const memoryState = useSettingsMemoryState({ setFormData, setConfirmDialog });
+  const { editingMemoryId, setEditingMemoryId } = memoryState;
 
   useEffect(() => {
     if (availableModels && availableModels.length > 0) {
@@ -80,6 +85,7 @@ export function useSettingsModalState({
     const currentList =
       availableModels && availableModels.length > 0 ? availableModels : getCachedAvailableModels();
     setModelList(currentList);
+    const listHasVerified = currentList.some((m) => !m.unverified);
 
     // Only reset temporary form & probe status when opening the modal.
     // Saving a verified key via Test key updates `settings` while open and must not wipe the success banner.
@@ -87,14 +93,21 @@ export function useSettingsModalState({
       wasOpenRef.current = true;
       setConfirmDialog(null);
 
+      // Preserve saved preferredModelId while initial live sync has not verified models yet.
+      const savedPreferred = settings.preferredModelId?.trim() || '';
+      const preferredModelId =
+        savedPreferred && (!listHasVerified || currentList.some((m) => m.id === savedPreferred))
+          ? savedPreferred
+          : '';
       const targetModel =
-        settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
+        preferredModelId ||
+        (settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
           ? settings.selectedModel
-          : getPreferredActiveModel(currentList);
+          : getPreferredActiveModel(currentList));
 
       setFormData({
         ...settings,
-        routingMode: settings.routingMode === 'latest' ? 'latest' : 'balanced',
+        preferredModelId,
         rememberApiKey: settings.rememberApiKey ?? DEFAULT_REMEMBER_API_KEY,
         selectedModel: targetModel,
         memoryItems: settings.memoryItems || [],
@@ -113,17 +126,26 @@ export function useSettingsModalState({
           : { ...prev, selectedModel: settings.selectedModel }
       );
     }
-  }, [settings, isOpen, availableModels, setFormData]);
+  }, [settings, isOpen, availableModels, setFormData, setEditingMemoryId]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      if (confirmDialog) {
+        setConfirmDialog(null);
+        return;
+      }
+      if (editingMemoryId) {
+        setEditingMemoryId(null);
+        return;
+      }
+      onClose();
     };
     if (isOpen) {
       window.addEventListener('keydown', handleKeyDown);
       return () => window.removeEventListener('keydown', handleKeyDown);
     }
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, confirmDialog, editingMemoryId, setEditingMemoryId]);
 
   const handleSelectTheme = (theme: 'light' | 'dark') => {
     onThemeChange?.(theme);
@@ -135,17 +157,15 @@ export function useSettingsModalState({
     clearAllModelCooldowns();
     setModelList([]);
     setProbeReturnedUnverified(false);
-    const clearedSettings: AppSettings = { ...formDataRef.current, apiKey: '' };
-    setFormData(clearedSettings);
+    setFormData((prev) => ({ ...prev, apiKey: '', preferredModelId: '' }));
     setTestStatus('idle');
     setTestMessage('API key cleared.');
-    onSave(clearedSettings);
+    // Persist only the key clear without silently committing unsaved drafts from other tabs.
+    onSave({ ...settingsRef.current, apiKey: '', preferredModelId: '' });
   };
 
-  const handleTestApiKey = async (routingModeOverride?: ModelRoutingMode) => {
+  const handleTestApiKey = async () => {
     const key = formDataRef.current.apiKey.trim();
-    const resolvedMode = routingModeOverride ?? formDataRef.current.routingMode;
-    const activeRoutingMode: ModelRoutingMode = resolvedMode === 'latest' ? 'latest' : 'balanced';
     if (!key) {
       setProbeReturnedUnverified(false);
       setTestStatus('error');
@@ -163,9 +183,8 @@ export function useSettingsModalState({
     }
 
     const runId = ++testRunIdRef.current;
-    const keyChanged = key !== settings.apiKey.trim();
-    const routingChanged = activeRoutingMode !== (settings.routingMode || 'balanced');
-    if (keyChanged || routingChanged) {
+    const keyChanged = key !== settingsRef.current.apiKey.trim();
+    if (keyChanged) {
       clearVerifiedModelsCache();
       clearAllModelCooldowns();
     } else {
@@ -179,7 +198,7 @@ export function useSettingsModalState({
     setTestMessage('Connecting to Google AI Studio and checking available models...');
 
     try {
-      const result = await testGeminiConnection(key, activeRoutingMode);
+      const result = await testGeminiConnection(key);
       if (testRunIdRef.current !== runId) return;
 
       if (result.models && result.models.length > 0) {
@@ -188,22 +207,30 @@ export function useSettingsModalState({
 
       if (result.success) {
         const latestForm = formDataRef.current;
+        const resolvedList = result.models || [];
+        const preservedPreferred =
+          !keyChanged &&
+          latestForm.preferredModelId &&
+          resolvedList.some((m) => m.id === latestForm.preferredModelId)
+            ? latestForm.preferredModelId
+            : '';
         const updatedSelectedModel =
-          result.models && result.models.length > 0
-            ? getPreferredActiveModel(result.models)
-            : latestForm.selectedModel;
-        const mergedSettings: AppSettings = {
-          ...latestForm,
+          preservedPreferred ||
+          (resolvedList.length > 0
+            ? getPreferredActiveModel(resolvedList)
+            : latestForm.selectedModel);
+        const keyPatch = {
           apiKey: key,
-          routingMode: activeRoutingMode,
+          rememberApiKey: latestForm.rememberApiKey,
+          preferredModelId: preservedPreferred,
           selectedModel: updatedSelectedModel,
         };
         setProbeReturnedUnverified(false);
         setTestStatus('success');
         setTestMessage(result.message);
-        setFormData(mergedSettings);
-        onSave(mergedSettings, { verifiedByTest: true });
-        if (!keyChanged && !routingChanged) {
+        setFormData((prev) => ({ ...prev, ...keyPatch }));
+        onSave({ ...settingsRef.current, ...keyPatch }, { verifiedByTest: true });
+        if (!keyChanged) {
           onNotify?.('success', 'Connection verified', result.message);
         }
       } else {
@@ -222,80 +249,33 @@ export function useSettingsModalState({
     }
   };
 
-  const handleSelectRoutingMode = (nextMode: ModelRoutingMode) => {
-    const currentMode = formDataRef.current.routingMode === 'latest' ? 'latest' : 'balanced';
-    if (currentMode === nextMode) return;
-    setFormData((prev) => ({ ...prev, routingMode: nextMode }));
-    const key = formDataRef.current.apiKey.trim();
-    if (key && (typeof navigator === 'undefined' || navigator.onLine)) {
-      void handleTestApiKey(nextMode);
+  const handleSelectPreferredModel = (nextModelId: string) => {
+    const cleaned = nextModelId.trim();
+    if (cleaned) {
+      clearModelCooldown(cleaned);
     }
-  };
-
-  const handleAddMemory = () => {
-    const text = newMemoryText.trim();
-    if (!text) return;
-
-    const newItem: MemoryItem = {
-      id: `mem_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      text,
-      createdAt: Date.now(),
-    };
-
+    const resolvedSelected = cleaned || getPreferredActiveModel(modelList);
     setFormData((prev) => ({
       ...prev,
-      memoryItems: [newItem, ...(prev.memoryItems || [])],
+      preferredModelId: cleaned,
+      selectedModel: resolvedSelected,
     }));
-    setNewMemoryText('');
-  };
-
-  const handleStartEditMemory = (item: MemoryItem) => {
-    setEditingMemoryId(item.id);
-    setEditingMemoryText(item.text);
-  };
-
-  const handleSaveEditMemory = () => {
-    if (!editingMemoryId) return;
-    const text = editingMemoryText.trim();
-    if (!text) return;
-
-    setFormData((prev) => ({
-      ...prev,
-      memoryItems: (prev.memoryItems || []).map((m) =>
-        m.id === editingMemoryId ? { ...m, text } : m
-      ),
-    }));
-    setEditingMemoryId(null);
-    setEditingMemoryText('');
-  };
-
-  const handleDeleteMemory = (id: string) => {
-    setFormData((prev) => ({
-      ...prev,
-      memoryItems: (prev.memoryItems || []).filter((m) => m.id !== id),
-    }));
-  };
-
-  const handleClearAllMemories = () => {
-    setConfirmDialog({
-      title: 'Clear all saved memories?',
-      message: 'This permanently removes all saved memory items. This action cannot be undone.',
-      confirmLabel: 'Clear memories',
-      onConfirm: () => {
-        setFormData((prev) => ({
-          ...prev,
-          memoryItems: [],
-        }));
-        setConfirmDialog(null);
-      },
-    });
+    // Persist only the model choice immediately when the active key is already saved.
+    const currentKey = formDataRef.current.apiKey.trim();
+    if (currentKey && currentKey === settingsRef.current.apiKey.trim()) {
+      onSave(
+        { ...settingsRef.current, preferredModelId: cleaned, selectedModel: resolvedSelected },
+        { verifiedByTest: true }
+      );
+    }
   };
 
   const handleSave = () => {
     const latestForm = formDataRef.current;
     const trimmedNewKey = latestForm.apiKey.trim();
-    const keyChanged = trimmedNewKey !== settings.apiKey.trim();
-    if (keyChanged && testStatus !== 'success') {
+    const keyChanged = trimmedNewKey !== settingsRef.current.apiKey.trim();
+    const resetPreferredOnKeyChange = keyChanged && testStatus !== 'success';
+    if (resetPreferredOnKeyChange) {
       clearVerifiedModelsCache();
       if (trimmedNewKey && typeof navigator !== 'undefined' && !navigator.onLine) {
         onNotify?.(
@@ -305,7 +285,11 @@ export function useSettingsModalState({
         );
       }
     }
-    onSave(latestForm);
+    onSave({
+      ...latestForm,
+      apiKey: trimmedNewKey,
+      ...(resetPreferredOnKeyChange ? { preferredModelId: '' } : {}),
+    });
     onClose();
   };
 
@@ -320,24 +304,14 @@ export function useSettingsModalState({
     testMessage,
     probeReturnedUnverified,
     modelList,
-    newMemoryText,
-    setNewMemoryText,
-    editingMemoryId,
-    setEditingMemoryId,
-    editingMemoryText,
-    setEditingMemoryText,
+    ...memoryState,
     showKeyPassword,
     setShowKeyPassword,
     confirmDialog,
     setConfirmDialog,
     handleClearKey,
     handleTestApiKey,
-    handleSelectRoutingMode,
-    handleAddMemory,
-    handleStartEditMemory,
-    handleSaveEditMemory,
-    handleDeleteMemory,
-    handleClearAllMemories,
+    handleSelectPreferredModel,
     handleSave,
   };
 }

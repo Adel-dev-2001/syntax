@@ -262,9 +262,13 @@ export function orderFailoverModels(models: GeminiModelInfo[], selectedModelId?:
   const versioned = allIds.filter((id) => !isLatestAliasId(id));
   const latestAliases = allIds.filter((id) => isLatestAliasId(id));
 
-  // Keep -latest aliases at the very end of the failover chain as a last-resort bridge.
-  if (selectedModelId && versioned.includes(selectedModelId)) {
-    return [selectedModelId, ...versioned.filter((id) => id !== selectedModelId), ...latestAliases];
+  // Keep non-selected -latest aliases at the very end while honoring an explicit pinned choice.
+  if (selectedModelId && allIds.includes(selectedModelId)) {
+    return [
+      selectedModelId,
+      ...versioned.filter((id) => id !== selectedModelId),
+      ...latestAliases.filter((id) => id !== selectedModelId),
+    ];
   }
   return [...versioned, ...latestAliases];
 }

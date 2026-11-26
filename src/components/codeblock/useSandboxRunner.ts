@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { JS_RUNNER_TIMEOUT_MS, SANDBOX_MESSAGE_TYPES } from './constants';
 import { buildJsWorkerRunnerHtml } from './sandboxHtml';
 
@@ -8,6 +8,18 @@ export interface SandboxExecutionResult {
 }
 
 export function useSandboxRunner() {
+  const activeCleanupsRef = useRef<Set<() => void>>(new Set());
+
+  useEffect(() => {
+    const cleanups = activeCleanupsRef.current;
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup();
+      }
+      cleanups.clear();
+    };
+  }, []);
+
   const executeSandboxedJavaScript = useCallback(
     (snippet: string): Promise<SandboxExecutionResult> => {
       return new Promise((resolve) => {
@@ -20,10 +32,19 @@ export function useSandboxRunner() {
         let settled = false;
 
         const cleanup = () => {
+          activeCleanupsRef.current.delete(abortOnUnmount);
           window.removeEventListener('message', handleRunnerMessage);
           clearTimeout(fallbackTimer);
           if (document.body.contains(runnerIframe)) {
             document.body.removeChild(runnerIframe);
+          }
+        };
+
+        const abortOnUnmount = () => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            resolve({ logs: [], isError: false });
           }
         };
 
@@ -61,6 +82,7 @@ export function useSandboxRunner() {
           }
         };
 
+        activeCleanupsRef.current.add(abortOnUnmount);
         window.addEventListener('message', handleRunnerMessage);
         runnerIframe.srcdoc = buildJsWorkerRunnerHtml();
 

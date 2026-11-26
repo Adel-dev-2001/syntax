@@ -28,7 +28,7 @@ interface UseChatStreamParams {
  * for the active conversation session.
  */
 export function useChatStream({
-  sessions,
+  sessions: _sessions,
   setSessions,
   activeSessionId,
   setActiveSessionId,
@@ -42,6 +42,7 @@ export function useChatStream({
   scrollContainerRef,
   addToast,
 }: UseChatStreamParams) {
+  void _sessions;
   const handleModelResponseNotifications = useChatNotifications({
     availableModelsRef,
     settingsRef,
@@ -76,6 +77,7 @@ export function useChatStream({
       if (!ensureOnline('You appear to be offline. Please check your connection.')) return;
 
       let targetSessionId = activeSessionId;
+      if (targetSessionId && loadingSessionIds[targetSessionId]) return;
       const baseMessages = displayMessages;
 
       const userMessage: ChatMessage = {
@@ -101,39 +103,47 @@ export function useChatStream({
           model: settings.apiKey.trim() ? settings.selectedModel : 'Local onboarding',
         };
 
-        const updatedSessions = [newSession, ...sessions];
-        setSessions(updatedSessions);
+        activeSessionIdRef.current = newId;
+        setSessions((prev) => {
+          const updated = [newSession, ...prev];
+          persistSessions(updated);
+          return updated;
+        });
         setActiveSessionId(newId);
-        persistSessions(updatedSessions);
         StorageService.setActiveSessionId(newId);
         targetSessionId = newId;
       } else {
-        const targetSession = sessions.find((s) => s.id === targetSessionId);
-        const remainingSessions = sessions.filter((s) => s.id !== targetSessionId);
-        const updatedSession: ChatSession = targetSession
-          ? { ...targetSession, updatedAt: Date.now(), messages: newMessagesList }
-          : {
-              id: targetSessionId,
-              title: text.length > 28 ? `${text.substring(0, 28)}...` : text || 'New conversation',
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-              messages: newMessagesList,
-              model: settings.apiKey.trim() ? settings.selectedModel : 'Local onboarding',
-            };
-        const updatedSessions = [updatedSession, ...remainingSessions];
-        setSessions(updatedSessions);
-        persistSessions(updatedSessions);
+        const existingId = targetSessionId;
+        setSessions((prev) => {
+          const targetSession = prev.find((s) => s.id === existingId);
+          const remainingSessions = prev.filter((s) => s.id !== existingId);
+          const updatedSession: ChatSession = targetSession
+            ? { ...targetSession, updatedAt: Date.now(), messages: newMessagesList }
+            : {
+                id: existingId,
+                title:
+                  text.length > 28 ? `${text.substring(0, 28)}...` : text || 'New conversation',
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                messages: newMessagesList,
+                model: settings.apiKey.trim() ? settings.selectedModel : 'Local onboarding',
+              };
+          const updated = [updatedSession, ...remainingSessions];
+          persistSessions(updated);
+          return updated;
+        });
       }
 
       void executeChatTurn(targetSessionId, newMessagesList);
     },
     [
       activeSessionId,
+      activeSessionIdRef,
       displayMessages,
       ensureOnline,
       executeChatTurn,
+      loadingSessionIds,
       persistSessions,
-      sessions,
       setActiveSessionId,
       setSessions,
       settings.apiKey,
@@ -143,7 +153,7 @@ export function useChatStream({
 
   const handleRetryMessage = useCallback(
     async (errorMessageId: string) => {
-      if (!activeSessionId) return;
+      if (!activeSessionId || loadingSessionIds[activeSessionId]) return;
       if (!ensureOnline('Check your internet connection and click Retry.')) return;
 
       const errIndex = displayMessages.findIndex((m) => m.id === errorMessageId);
@@ -162,13 +172,21 @@ export function useChatStream({
 
       void executeChatTurn(targetSessionId, cleanHistory);
     },
-    [activeSessionId, displayMessages, ensureOnline, executeChatTurn, setSessions]
+    [
+      activeSessionId,
+      displayMessages,
+      ensureOnline,
+      executeChatTurn,
+      loadingSessionIds,
+      setSessions,
+    ]
   );
 
   const handleEditMessage = useCallback(
     async (messageId: string, newContent: string) => {
       const trimmed = newContent.trim();
       if (!trimmed) return;
+      if (!activeSessionId || loadingSessionIds[activeSessionId]) return;
       if (!ensureOnline('You appear to be offline. Please check your connection.')) return;
 
       const msgIndex = displayMessages.findIndex((m) => m.id === messageId);
@@ -186,7 +204,6 @@ export function useChatStream({
 
       const newMessagesList = [...previousMessages, updatedUserMsg];
       const targetSessionId = activeSessionId;
-      if (!targetSessionId) return;
 
       setSessions((prev) => {
         const target = prev.find((s) => s.id === targetSessionId);
@@ -204,7 +221,15 @@ export function useChatStream({
 
       await executeChatTurn(targetSessionId, newMessagesList);
     },
-    [activeSessionId, displayMessages, ensureOnline, executeChatTurn, persistSessions, setSessions]
+    [
+      activeSessionId,
+      displayMessages,
+      ensureOnline,
+      executeChatTurn,
+      loadingSessionIds,
+      persistSessions,
+      setSessions,
+    ]
   );
 
   return {

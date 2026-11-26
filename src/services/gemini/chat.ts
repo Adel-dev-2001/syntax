@@ -1,7 +1,12 @@
-import { ChatMessage, ModelRoutingMode } from '../../types/chat';
+import { ChatMessage } from '../../types/chat';
 import { geminiFetch } from './client';
 import { CHAT_TIMEOUT_MS, SEED_MODELS } from './config';
-import { clearModelCooldown, isModelInCooldown, recordModelCooldown } from './cooldowns';
+import {
+  clearModelCooldown,
+  isModelInCooldown,
+  isModelOverloaded,
+  recordModelCooldown,
+} from './cooldowns';
 import { getCachedAvailableModels, pruneUnavailableCachedModel } from './discovery';
 import {
   classifyHttpError,
@@ -15,15 +20,9 @@ import {
 } from './errors';
 import { orderFailoverModels, parseModelVersion } from './modelCatalog';
 import { buildCreatorDirective, buildLocalFallbackResponse } from './prompts';
+import { buildChatRequestBody, buildGeminiContents } from './requestBody';
 import { computeTokenCount, extractPartsText, readGeminiSseStream } from './stream';
-import {
-  GeminiChatResponse,
-  GeminiPart,
-  GeminiRequestBody,
-  GeminiRequestContent,
-  GenerateContentResponse,
-  GoogleErrorPayload,
-} from './types';
+import { GeminiChatResponse, GenerateContentResponse, GoogleErrorPayload } from './types';
 
 export interface SendGeminiChatParams {
   apiKey: string;
@@ -31,54 +30,9 @@ export interface SendGeminiChatParams {
   messages: ChatMessage[];
   systemInstruction?: string;
   temperature?: number;
-  routingMode?: ModelRoutingMode;
+  pinnedModel?: boolean;
   stream?: boolean;
   onToken?: (accumulatedText: string, activeModelId: string) => void;
-}
-
-const DATA_URL_REGEX = /^data:([^;]+);base64,(.+)$/;
-
-function buildGeminiContents(messages: ChatMessage[]): GeminiRequestContent[] {
-  const contents: GeminiRequestContent[] = [];
-  for (const msg of messages) {
-    if (msg.error) continue;
-    const parts: GeminiPart[] = [];
-    for (const imgUrl of msg.images || []) {
-      const match = DATA_URL_REGEX.exec(imgUrl);
-      if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
-    }
-    if (msg.content?.trim()) parts.push({ text: msg.content });
-    if (parts.length > 0) {
-      contents.push({ role: msg.role === 'assistant' ? 'model' : 'user', parts });
-    }
-  }
-  return contents;
-}
-
-function buildChatRequestBody(
-  activeModel: string,
-  contents: GeminiRequestContent[],
-  fullSystemText: string,
-  temperature: number,
-  includeThinkingConfig: boolean,
-  routingMode: ModelRoutingMode
-): GeminiRequestBody {
-  const parsedVersion = parseModelVersion(activeModel);
-  const isGen4OrNewer = parsedVersion !== null && parsedVersion.major >= 4;
-  const isGen3OrNewer = parsedVersion !== null && parsedVersion.major >= 3;
-  const gen4ThinkingLevel = routingMode === 'latest' ? 'medium' : 'low';
-
-  return {
-    contents,
-    generationConfig: {
-      ...(isGen3OrNewer ? {} : { maxOutputTokens: 8192 }),
-      ...(isGen4OrNewer ? {} : { temperature }),
-      ...(isGen4OrNewer && includeThinkingConfig
-        ? { thinkingConfig: { thinkingLevel: gen4ThinkingLevel } }
-        : {}),
-    },
-    systemInstruction: { parts: [{ text: fullSystemText }] },
-  };
 }
 
 function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): void {
@@ -123,7 +77,7 @@ export async function sendGeminiChat({
   messages,
   systemInstruction,
   temperature = 0.7,
-  routingMode = 'balanced',
+  pinnedModel = false,
   stream = true,
   onToken,
 }: SendGeminiChatParams): Promise<GeminiChatResponse> {
@@ -142,7 +96,9 @@ export async function sendGeminiChat({
 
   const cachedModels = getCachedAvailableModels();
   const baseModels = cachedModels.length > 0 ? cachedModels : SEED_MODELS;
-  const orderedIds = orderFailoverModels(baseModels);
+  const orderedIds = pinnedModel
+    ? orderFailoverModels(baseModels, model)
+    : orderFailoverModels(baseModels);
   const requestedModel = model && orderedIds.includes(model) ? model : orderedIds[0];
   const requestedIdx = requestedModel ? orderedIds.indexOf(requestedModel) : 0;
   const readyIds = orderedIds.filter((id) => !isModelInCooldown(id));
@@ -156,7 +112,9 @@ export async function sendGeminiChat({
   const contents = buildGeminiContents(messages);
   let lastError: GeminiError | null = null;
   let lastSwitchReason: 'quota' | 'overload' | 'deprecated' | undefined = bypassedPrimaryOnCooldown
-    ? 'quota'
+    ? primaryModel && isModelOverloaded(primaryModel)
+      ? 'overload'
+      : 'quota'
     : undefined;
 
   for (const activeModel of candidatesToTry) {
@@ -198,7 +156,7 @@ export async function sendGeminiChat({
               fullSystemText,
               temperature,
               includeThinkingConfig,
-              routingMode
+              pinnedModel
             )
           ),
         },
@@ -256,15 +214,23 @@ export async function sendGeminiChat({
         finishReason = streamed.finishReason;
         usageMetadata = streamed.usageMetadata;
       } catch (err: unknown) {
-        if (emittedAnyToken) {
-          throw err instanceof GeminiError
-            ? err
-            : new GeminiError('network', 'Response stream was interrupted before completion.');
-        }
         const streamErr =
           err instanceof GeminiError
             ? err
-            : new GeminiError('network', 'Response stream timed out waiting for the model.');
+            : new GeminiError(
+                'network',
+                emittedAnyToken
+                  ? 'Response stream was interrupted before completion.'
+                  : 'Response stream timed out waiting for the model.'
+              );
+        if (emittedAnyToken) {
+          if (streamErr.kind === 'quota' || streamErr.statusCode === 429) {
+            applyQuotaAction(activeModel, streamErr.payload);
+          } else if (streamErr.statusCode === 503) {
+            recordModelCooldown(activeModel, Date.now(), { isOverload: true });
+          }
+          throw streamErr;
+        }
         const reason = handleFailoverError(
           activeModel,
           streamErr,
@@ -281,7 +247,22 @@ export async function sendGeminiChat({
         continue;
       }
     } else {
-      const data = (await response.json()) as GenerateContentResponse;
+      let data: GenerateContentResponse;
+      try {
+        data = (await response.json()) as GenerateContentResponse;
+      } catch {
+        lastError = new GeminiError('server', 'Received a malformed response from Google Gemini.');
+        continue;
+      }
+      if (data && typeof data === 'object' && 'error' in data && data.error) {
+        const payload = extractGoogleErrorPayload(data);
+        const status = typeof payload?.code === 'number' ? payload.code : 500;
+        const classified = classifyHttpError(status, payload);
+        const reason = handleFailoverError(activeModel, classified, status, payload);
+        if (reason) lastSwitchReason = reason;
+        lastError = classified;
+        continue;
+      }
       const candidate = data.candidates?.[0];
       finishReason = candidate?.finishReason;
       usageMetadata = data.usageMetadata;

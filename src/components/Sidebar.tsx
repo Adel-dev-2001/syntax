@@ -43,17 +43,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [sessionToDelete, setSessionToDelete] = useState<ChatSession | null>(null);
 
-  // Keyboard shortcut: Ctrl+K / Cmd+K to toggle conversation search
+  // Keyboard shortcut: Ctrl+K / Cmd+K to toggle conversation search when sidebar is visible
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (!isOpen) return;
         e.preventDefault();
-        setShowSearch((prev) => !prev);
+        setShowSearch((prev) => {
+          if (prev) setSearchQuery('');
+          return !prev;
+        });
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isOpen]);
 
   // Filter sessions by title or message content (strictly exclude 0-message empty chats, always newest first)
   const filteredSessions = useMemo(() => {
@@ -108,14 +112,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Chat Item Actions: Clean 3-dots Menu Button */}
         <div className="relative flex items-center">
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               setOpenMenuId(openMenuId === s.id ? null : s.id);
             }}
             className={`p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-opacity ${
-              openMenuId === s.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              openMenuId === s.id
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
             }`}
             title="Options"
+            aria-label="Conversation options"
           >
             <MoreHorizontal className="w-3.5 h-3.5" />
           </button>
@@ -182,12 +190,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {/* 1. Pinned Chats Group (if any) */}
                 {(() => {
                   const pinned = filteredSessions.filter((s) => s.isPinned);
+                  const hasRecent = filteredSessions.some((s) => !s.isPinned);
                   if (pinned.length === 0) return null;
                   return (
                     <div className="mb-3 space-y-0.5">
-                      <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <Pin className="w-3 h-3 text-amber-500" />
-                        <span>Pinned</span>
+                      <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Pin className="w-3 h-3 text-amber-500" />
+                          <span>Pinned</span>
+                        </span>
+                        {searchQuery && !hasRecent && (
+                          <span className="text-[10px] text-zinc-500 font-mono">
+                            {filteredSessions.length} found
+                          </span>
+                        )}
                       </div>
                       {pinned.map((s) => renderSessionRow(s))}
                     </div>
@@ -197,6 +213,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {/* 2. Recent Chats Group */}
                 {(() => {
                   const recent = filteredSessions.filter((s) => !s.isPinned);
+                  if (recent.length === 0) return null;
                   const hasPinned = filteredSessions.some((s) => s.isPinned);
                   return (
                     <div className="space-y-0.5">

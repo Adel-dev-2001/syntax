@@ -71,7 +71,7 @@ export function hasQuotaHitToday(modelId: string, now: number = Date.now()): boo
   const map = readCooldownMap();
   const entry = map[modelId];
   if (!entry) return false;
-  return entry.ptDay === getPacificDateKey(now) && entry.hits > 0;
+  return entry.ptDay === getPacificDateKey(now) && entry.hits > 0 && !entry.isOverload;
 }
 
 export function hasDailyQuotaHitToday(modelId: string, now: number = Date.now()): boolean {

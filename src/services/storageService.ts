@@ -1,19 +1,19 @@
 import { AppSettings, ChatSession, MemoryItem } from '../types/chat';
 import { exportConversationToPdf } from './pdfExportService';
 import { resolveSessionModelDisplay } from './sessionModel';
-import { isForbiddenOrObsoleteModel } from './geminiApi';
+import { DEFAULT_FREE_MODELS, isForbiddenOrObsoleteModel } from './geminiApi';
 import { logger } from './logger';
 import { safeStorage, StorageWriteResult } from './safeStorage';
 import { DEFAULT_REMEMBER_API_KEY, STORAGE_KEYS, STORAGE_KEY_PREFIX } from './storageKeys';
 
-const DEFAULT_MODEL_ID = 'gemini-2.5-flash';
+const DEFAULT_MODEL_ID = DEFAULT_FREE_MODELS[0]?.id || 'gemini-3.5-flash-lite';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   apiKey: '',
   rememberApiKey: DEFAULT_REMEMBER_API_KEY,
   selectedModel: DEFAULT_MODEL_ID,
-  routingMode: 'balanced',
+  preferredModelId: '',
   temperature: 0.7,
   customSystemPrompt: '',
   streamResponse: true,
@@ -144,7 +144,8 @@ export const StorageService = {
             ...session,
             isPinned: Boolean(session.isPinned),
             model:
-              !session.model || isForbiddenOrObsoleteModel(session.model)
+              !session.model ||
+              (session.model !== 'Local onboarding' && isForbiddenOrObsoleteModel(session.model))
                 ? DEFAULT_MODEL_ID
                 : session.model,
             messages: cleanMessages,
@@ -193,7 +194,11 @@ export const StorageService = {
         };
       }
 
-      const parsed = JSON.parse(raw) as PersistedSettingsPayload;
+      const parsedRaw: unknown = JSON.parse(raw);
+      if (!parsedRaw || typeof parsedRaw !== 'object' || Array.isArray(parsedRaw)) {
+        throw new Error('Corrupt settings payload');
+      }
+      const parsed = parsedRaw as PersistedSettingsPayload;
       let model =
         typeof parsed.selectedModel === 'string' ? parsed.selectedModel : DEFAULT_MODEL_ID;
       if (!model || isForbiddenOrObsoleteModel(model)) {
@@ -225,11 +230,16 @@ export const StorageService = {
           )
         : [];
 
+      const rawPreferred =
+        typeof parsed.preferredModelId === 'string' ? parsed.preferredModelId.trim() : '';
+      const preferredModelId =
+        rawPreferred && !isForbiddenOrObsoleteModel(rawPreferred) ? rawPreferred : '';
+
       return {
         ...DEFAULT_SETTINGS,
         ...parsed,
         selectedModel: model,
-        routingMode: parsed.routingMode === 'latest' ? 'latest' : 'balanced',
+        preferredModelId,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         rememberApiKey,
         apiKey: resolvedKey,
@@ -237,9 +247,12 @@ export const StorageService = {
       };
     } catch (err: unknown) {
       logger.error('Failed to read settings:', err instanceof Error ? err.message : err);
+      const fallbackKey =
+        safeStorage.get(STORAGE_KEYS.API_KEY, rememberApiKey ? 'local' : 'session') || '';
       return {
         ...DEFAULT_SETTINGS,
         rememberApiKey,
+        apiKey: fallbackKey,
       };
     }
   },
@@ -270,15 +283,17 @@ export const StorageService = {
     safeStorage.clearByPrefix(STORAGE_KEY_PREFIX);
   },
 
-  async exportToPdf(session: ChatSession): Promise<void> {
+  async exportToPdf(session: ChatSession): Promise<'pdf' | 'markdown'> {
     try {
       await exportConversationToPdf(session);
+      return 'pdf';
     } catch (err: unknown) {
       logger.error(
         'PDF print export unavailable; downloading Markdown instead:',
         err instanceof Error ? err.message : err
       );
       StorageService.exportToMarkdown(session);
+      return 'markdown';
     }
   },
 

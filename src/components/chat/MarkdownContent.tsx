@@ -84,28 +84,41 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
   onImageClick,
 }) => {
   const [loadedExternalUrls, setLoadedExternalUrls] = useState<Record<string, boolean>>({});
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  const renderMarkdownImage = (key: number, src: string, altText: string, caption: string) => (
-    <div
-      key={key}
-      className="my-3 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-white/10 max-w-lg shadow-sm"
-    >
-      <img
-        src={src}
-        alt={altText}
-        className="w-full h-auto max-h-[360px] object-cover cursor-pointer hover:opacity-95 transition-opacity"
-        onClick={() => onImageClick?.(src)}
-        onError={(e) => {
-          (e.target as HTMLElement).style.display = 'none';
-        }}
-      />
-      {caption && (
-        <div className="p-2 text-[11px] text-zinc-500 text-center bg-zinc-50 dark:bg-black/20">
-          {caption}
+  const renderMarkdownImage = (key: number, src: string, altText: string, caption: string) => {
+    if (failedImages[src]) {
+      return (
+        <div
+          key={key}
+          className="my-3 px-3.5 py-2.5 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50 dark:bg-white/5 text-xs text-zinc-500 dark:text-zinc-400 max-w-lg"
+        >
+          Unable to load image{altText ? `: ${altText}` : '.'}
         </div>
-      )}
-    </div>
-  );
+      );
+    }
+
+    return (
+      <div
+        key={key}
+        className="my-3 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-white/10 max-w-lg shadow-sm"
+      >
+        <img
+          src={src}
+          alt={altText}
+          referrerPolicy="no-referrer"
+          className="w-full h-auto max-h-[360px] object-cover cursor-pointer hover:opacity-95 transition-opacity"
+          onClick={() => onImageClick?.(src)}
+          onError={() => setFailedImages((prev) => ({ ...prev, [src]: true }))}
+        />
+        {caption && (
+          <div className="p-2 text-[11px] text-zinc-500 text-center bg-zinc-50 dark:bg-black/20">
+            {caption}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderInlineMarkdown = (text: string) => {
     const lines = text.split('\n');
@@ -150,10 +163,22 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         }
       }
 
+      if (line.startsWith('# ')) {
+        return (
+          <h1
+            key={idx}
+            dir="auto"
+            className="text-xl font-bold text-zinc-900 dark:text-white mt-5 mb-2.5 tracking-tight"
+          >
+            {formatInlineStyles(line.replace('# ', ''))}
+          </h1>
+        );
+      }
       if (line.startsWith('## ')) {
         return (
           <h2
             key={idx}
+            dir="auto"
             className="text-lg font-bold text-zinc-900 dark:text-white mt-5 mb-2.5 tracking-tight"
           >
             {formatInlineStyles(line.replace('## ', ''))}
@@ -164,6 +189,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         return (
           <h3
             key={idx}
+            dir="auto"
             className="text-base font-bold text-zinc-900 dark:text-white mt-4 mb-2 tracking-tight"
           >
             {formatInlineStyles(line.replace('### ', ''))}
@@ -174,6 +200,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         return (
           <h4
             key={idx}
+            dir="auto"
             className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 mt-3 mb-1"
           >
             {formatInlineStyles(line.replace('#### ', ''))}
@@ -184,7 +211,8 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         return (
           <blockquote
             key={idx}
-            className="my-3 border-l-2 border-indigo-500 bg-indigo-50/50 dark:bg-white/[0.02] pl-3.5 py-1.5 rounded-r-xl text-zinc-700 dark:text-zinc-300 italic text-[14.5px]"
+            dir="auto"
+            className="my-3 border-s-2 border-indigo-500 bg-indigo-50/50 dark:bg-white/[0.02] ps-3.5 py-1.5 rounded-e-xl text-zinc-700 dark:text-zinc-300 italic text-[14.5px]"
           >
             {formatInlineStyles(line.replace('> ', ''))}
           </blockquote>
@@ -194,7 +222,8 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         return (
           <div
             key={idx}
-            className="flex items-start gap-2.5 my-1.5 pl-1.5 text-zinc-800 dark:text-zinc-200 text-[14.5px]"
+            dir="auto"
+            className="flex items-start gap-2.5 my-1.5 ps-1.5 text-zinc-800 dark:text-zinc-200 text-[14.5px]"
           >
             <span className="text-indigo-600 dark:text-indigo-400 mt-2 text-[6px]">•</span>
             <span className="leading-relaxed flex-1">{formatInlineStyles(line.substring(2))}</span>
@@ -206,7 +235,8 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         return (
           <div
             key={idx}
-            className="flex items-start gap-2.5 my-1.5 pl-1.5 text-zinc-800 dark:text-zinc-200 text-[14.5px]"
+            dir="auto"
+            className="flex items-start gap-2.5 my-1.5 ps-1.5 text-zinc-800 dark:text-zinc-200 text-[14.5px]"
           >
             <span className="text-indigo-600 dark:text-indigo-400 font-semibold text-xs mt-0.5 min-w-[18px]">
               {numMatch[1]}.
@@ -219,7 +249,11 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         return <div key={idx} className="my-3" />;
       }
       return (
-        <p key={idx} className={line.trim() === '' ? 'h-2.5' : 'my-1.5 text-[15px] leading-[1.75]'}>
+        <p
+          key={idx}
+          dir="auto"
+          className={line.trim() === '' ? 'h-2.5' : 'my-1.5 text-[15px] leading-[1.75]'}
+        >
           {formatInlineStyles(line)}
         </p>
       );

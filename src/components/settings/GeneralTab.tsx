@@ -10,7 +10,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
-import { AppSettings, GeminiModelInfo, ModelRoutingMode, ModelSyncError } from '../../types/chat';
+import { AppSettings, GeminiModelInfo, ModelSyncError } from '../../types/chat';
 import { ModelRoutingCard } from './ModelRoutingCard';
 
 interface GeneralTabProps {
@@ -28,7 +28,7 @@ interface GeneralTabProps {
   testMessage: string;
   modelList: GeminiModelInfo[];
   onSelectTheme: (theme: 'light' | 'dark') => void;
-  onSelectRoutingMode?: (mode: ModelRoutingMode) => void;
+  onSelectPreferredModel?: (modelId: string) => void;
   onTestApiKey: () => void;
   onClearKey: () => void;
 }
@@ -52,7 +52,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   testMessage,
   modelList,
   onSelectTheme,
-  onSelectRoutingMode,
+  onSelectPreferredModel,
   onTestApiKey,
   onClearKey,
 }) => {
@@ -223,7 +223,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
           </div>
         )}
         {testStatus === 'error' && (
-          <div className="text-red-500 text-xs pt-1.5 font-medium leading-relaxed bg-red-500/10 p-2.5 rounded-xl border border-red-500/20">
+          <div className="text-red-600 dark:text-red-400 text-xs font-medium leading-relaxed bg-red-500/10 p-2.5 rounded-xl border border-red-500/20">
             {testMessage}
           </div>
         )}
@@ -237,10 +237,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
         syncError={syncError}
         testStatus={testStatus}
         modelList={modelList}
-        onSelectRoutingMode={
-          onSelectRoutingMode ||
-          ((routingMode) => setFormData((prev) => ({ ...prev, routingMode })))
-        }
+        onSelectPreferredModel={onSelectPreferredModel}
       />
     </div>
   );

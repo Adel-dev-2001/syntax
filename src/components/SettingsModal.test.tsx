@@ -442,27 +442,25 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
     }
   });
 
-  it('re-verifies automatically when switching routing modes and ignores stale probe results', async () => {
-    const resolvers: Array<(res: geminiApi.GeminiConnectionResult) => void> = [];
-    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvers.push(resolve);
-        })
-    );
+  it('switches instantly between Auto and a manually chosen model in Model preference without triggering slow probes', () => {
+    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection');
+    const savedSnapshots: AppSettings[] = [];
 
-    function StatefulRoutingWrapper() {
+    function StatefulModelPickerWrapper() {
       const [settings, setSettings] = useState<AppSettings>({
         ...DEFAULT_SETTINGS,
-        apiKey: 'AIzaRoutingToggleKey',
-        routingMode: 'balanced',
+        apiKey: 'AIzaModelPickerKey',
+        preferredModelId: '',
         selectedModel: 'gemini-3.5-flash-lite',
       });
       return (
         <SettingsModal
           isOpen={true}
           onClose={() => {}}
-          onSave={(next) => setSettings(next)}
+          onSave={(next) => {
+            savedSnapshots.push(next);
+            setSettings(next);
+          }}
           onClearConversations={() => {}}
           settings={settings}
           availableModels={[
@@ -470,9 +468,18 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
               id: 'gemini-3.5-flash-lite',
               name: 'Gemini 3.5 Flash Lite',
               badge: 'Newest',
-              description: 'Fast model',
+              description: 'Fast default',
               maxTokens: 1_048_576,
               recommendedFor: 'Fast responses',
+              unverified: false,
+            },
+            {
+              id: 'gemini-4-hydrogen',
+              name: 'Gemini 4 Hydrogen',
+              badge: 'Stable',
+              description: 'Flagship free',
+              maxTokens: 1_048_576,
+              recommendedFor: 'Reasoning',
               unverified: false,
             },
           ]}
@@ -481,108 +488,31 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
     }
 
     try {
-      render(<StatefulRoutingWrapper />);
+      render(<StatefulModelPickerWrapper />);
+      const select = screen.getByLabelText(/Model preference/i) as HTMLSelectElement;
+      expect(select.value).toBe('');
+      expect(screen.getByText('Auto')).toBeInTheDocument();
 
-      // Switch to Latest First -> immediately shows checking state and invokes probe in latest mode
-      fireEvent.click(screen.getByRole('button', { name: /Latest First/i }));
-      expect(screen.getByText('Connecting to Google Gemini...')).toBeInTheDocument();
-      expect(testSpy).toHaveBeenNthCalledWith(1, 'AIzaRoutingToggleKey', 'latest');
-
-      // Rapidly switch back to Fast & Stable before the first probe resolves
-      fireEvent.click(screen.getByRole('button', { name: /Fast & Stable/i }));
-      expect(testSpy).toHaveBeenNthCalledWith(2, 'AIzaRoutingToggleKey', 'balanced');
-
-      // Resolve the newer balanced call first, then resolve the stale latest call afterward
-      resolvers[1]({
-        success: true,
-        unverified: false,
-        message: 'Connected - Active engine: Gemini 3.5 Flash Lite',
-        models: [
-          {
-            id: 'gemini-3.5-flash-lite',
-            name: 'Gemini 3.5 Flash Lite',
-            badge: 'Newest',
-            description: 'Fast model',
-            maxTokens: 1_048_576,
-            recommendedFor: 'Fast responses',
-            unverified: false,
-          },
-        ],
+      // Pin Gemini 4 Hydrogen manually -> instant 0ms switch, zero network probes
+      fireEvent.change(select, { target: { value: 'gemini-4-hydrogen' } });
+      expect(select.value).toBe('gemini-4-hydrogen');
+      expect(screen.getByText('Manual')).toBeInTheDocument();
+      expect(testSpy).not.toHaveBeenCalled();
+      expect(savedSnapshots[savedSnapshots.length - 1]).toMatchObject({
+        preferredModelId: 'gemini-4-hydrogen',
+        selectedModel: 'gemini-4-hydrogen',
       });
 
-      await waitFor(() => {
-        expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+      // Switch back to Auto -> restores Auto default immediately
+      fireEvent.change(select, { target: { value: '' } });
+      expect(select.value).toBe('');
+      expect(screen.getByText('Auto')).toBeInTheDocument();
+      expect(savedSnapshots[savedSnapshots.length - 1]).toMatchObject({
+        preferredModelId: '',
+        selectedModel: 'gemini-3.5-flash-lite',
       });
-
-      resolvers[0]({
-        success: true,
-        unverified: false,
-        message: 'Connected - Active engine: Gemini 4 Hydrogen',
-        models: [
-          {
-            id: 'gemini-4-hydrogen',
-            name: 'Gemini 4 Hydrogen',
-            badge: 'Newest',
-            description: 'Flagship free',
-            maxTokens: 1_048_576,
-            recommendedFor: 'Reasoning',
-            unverified: false,
-          },
-        ],
-      });
-
-      await waitFor(() => {
-        expect(
-          screen.getByText('Connected - Active engine: Gemini 3.5 Flash Lite')
-        ).toBeInTheDocument();
-      });
-      expect(screen.queryByText('Gemini 4 Hydrogen')).not.toBeInTheDocument();
     } finally {
       testSpy.mockRestore();
     }
-  });
-
-  it('shows a calm auto-recovery notice in ModelRoutingCard when the top model is temporarily busy', () => {
-    render(
-      <SettingsModal
-        isOpen={true}
-        onClose={() => {}}
-        onSave={() => {}}
-        onClearConversations={() => {}}
-        settings={{
-          ...DEFAULT_SETTINGS,
-          apiKey: 'AIzaBusyTopModelKey',
-          routingMode: 'latest',
-          selectedModel: 'gemini-3.5-flash-lite',
-        }}
-        availableModels={[
-          {
-            id: 'gemini-4-hydrogen',
-            name: 'Gemini 4 Hydrogen',
-            badge: 'Stable',
-            description: 'Top model cooling down',
-            maxTokens: 1_048_576,
-            recommendedFor: 'Reasoning',
-            unverified: false,
-          },
-          {
-            id: 'gemini-3.5-flash-lite',
-            name: 'Gemini 3.5 Flash Lite',
-            badge: 'Newest',
-            description: 'Active live backup',
-            maxTokens: 1_048_576,
-            recommendedFor: 'Fast responses',
-            unverified: false,
-          },
-        ]}
-      />
-    );
-
-    expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Gemini 4 Hydrogen is temporarily busy on Google right now; Syntax will automatically switch back once demand eases/i
-      )
-    ).toBeInTheDocument();
   });
 });

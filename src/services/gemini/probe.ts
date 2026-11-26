@@ -1,4 +1,4 @@
-import { GeminiModelInfo, ModelRoutingMode } from '../../types/chat';
+import { GeminiModelInfo } from '../../types/chat';
 import { geminiFetch } from './client';
 import {
   PROBE_BATCH_DELAY_MS,
@@ -15,6 +15,7 @@ import {
   extractGoogleErrorPayload,
   GeminiError,
   isDailyQuotaErrorMessage,
+  isExplicitInvalidKeyError,
   isModelUnavailableMessage,
   isQuotaErrorMessage,
   isZeroQuotaMessage,
@@ -88,11 +89,23 @@ export async function probeSingleCandidate(
   try {
     let response = await sendProbeRequest(model.id, apiKey, useThinkingConfig, probeMaxTokens);
 
-    // If a model rejects thinkingConfig or low token cap with HTTP 400, retry once cleanly.
+    // Inspect HTTP 400 before retrying so explicit invalid-key or region blocks fail fast.
     if (response.status === 400) {
-      useThinkingConfig = false;
-      probeMaxTokens = 32;
-      response = await sendProbeRequest(model.id, apiKey, false, probeMaxTokens);
+      let errPayload: GoogleErrorPayload | undefined;
+      try {
+        errPayload = extractGoogleErrorPayload(await response.clone().json());
+      } catch {
+        // Non-JSON 400 bodies still allow a clean parameter fallback retry.
+      }
+      const classified400 = classifyHttpError(400, errPayload);
+      if (classified400.kind === 'invalid_key' || classified400.kind === 'region') {
+        throw classified400;
+      }
+      if (useThinkingConfig) {
+        useThinkingConfig = false;
+        probeMaxTokens = 32;
+        response = await sendProbeRequest(model.id, apiKey, false, probeMaxTokens);
+      }
     }
 
     if (response.ok) {
@@ -108,9 +121,10 @@ export async function probeSingleCandidate(
     }
 
     const detail = payload?.message || '';
+    const classified = classifyHttpError(response.status, payload);
 
-    if (response.status === 401 || /api key not valid|api_key_invalid/i.test(detail)) {
-      throw classifyHttpError(response.status, payload);
+    if (classified.kind === 'region' || isExplicitInvalidKeyError(response.status, detail)) {
+      throw classified;
     }
 
     if (response.status === 429 || isQuotaErrorMessage(detail)) {
@@ -134,7 +148,7 @@ export async function probeSingleCandidate(
     // Other unexpected statuses remain unverified rather than falsely marked rate_limited.
     return { model, status: 'unknown' };
   } catch (err: unknown) {
-    if (err instanceof GeminiError && err.kind === 'invalid_key') {
+    if (err instanceof GeminiError && (err.kind === 'invalid_key' || err.kind === 'region')) {
       throw err;
     }
     // A per-model probe timeout (after passing auth/quota fast-fail) indicates temporary
@@ -159,16 +173,16 @@ function isFastStableFlash(id: string): boolean {
   return parsed !== null && (parsed.major < 3 || (parsed.major === 3 && parsed.minor === 0));
 }
 
-function orderBalancedFreeCandidates(models: GeminiModelInfo[]): GeminiModelInfo[] {
+function orderFreeTierCandidates(models: GeminiModelInfo[]): GeminiModelInfo[] {
   const lite: GeminiModelInfo[] = [];
   const fastFlash: GeminiModelInfo[] = [];
   const reasoningFree: GeminiModelInfo[] = [];
-  const paidOrOther: GeminiModelInfo[] = [];
 
   for (const m of models) {
     if (isLikelyPaidTier(m.id)) {
-      paidOrOther.push(m);
-    } else if (detectModelTier(m.id) === 'flash-lite') {
+      continue;
+    }
+    if (detectModelTier(m.id) === 'flash-lite') {
       lite.push(m);
     } else if (isFastStableFlash(m.id)) {
       fastFlash.push(m);
@@ -177,22 +191,34 @@ function orderBalancedFreeCandidates(models: GeminiModelInfo[]): GeminiModelInfo
     }
   }
 
-  return [...lite, ...fastFlash, ...reasoningFree, ...paidOrOther];
+  // Place top Flash-Lite and fast Flash first for sub-second Auto verification, then include
+  // flagship free reasoning models (e.g. Gemini 4 Hydrogen, 3.8/3.7/3.6/3.5 Flash) right behind
+  // so they stay inside the curated lineup and manual model picker without paid-tier clutter.
+  const primaryLite = lite.slice(0, 1);
+  const secondaryLite = lite.slice(1);
+  const primaryFastFlash = fastFlash.slice(0, 1);
+  const secondaryFastFlash = fastFlash.slice(1);
+  const freeOrdered = [
+    ...primaryLite,
+    ...primaryFastFlash,
+    ...reasoningFree,
+    ...secondaryLite,
+    ...secondaryFastFlash,
+  ];
+  return freeOrdered.length > 0 ? freeOrdered : models;
 }
 
 export async function verifyCandidatesLazy(
   candidates: GeminiModelInfo[],
-  apiKey: string,
-  routingMode: ModelRoutingMode = 'latest'
+  apiKey: string
 ): Promise<LazyVerificationResult> {
   let probeQueue = candidates.slice(0, VERIFICATION_MAX_PROBES);
   const rankedOutcomes: CandidateProbeOutcome[] = [];
   const okIds = new Set<string>();
   let confirmedCount = 0;
   let probedCount = 0;
-  let reorderedForBalancedFree = false;
+  let pivotedForFreeTier = false;
   let previousWasFastSkip = false;
-  let sawOverload = false;
 
   for (let i = 0; i < probeQueue.length;) {
     if (okIds.size >= VERIFICATION_LIVE_TARGET) {
@@ -203,10 +229,7 @@ export async function verifyCandidatesLazy(
       await sleep(PROBE_BATCH_DELAY_MS);
     }
 
-    // Stay strictly sequential (1 at a time) while healthy to avoid wasting quota,
-    // and widen to 3 concurrent probes only in Latest First after hitting Google congestion.
-    const batchSize = routingMode === 'latest' && sawOverload ? 3 : PROBE_CONCURRENCY;
-    const batch = probeQueue.slice(i, i + batchSize);
+    const batch = probeQueue.slice(i, i + PROBE_CONCURRENCY);
     i += batch.length;
     probedCount = i;
     const outcomes = await Promise.all(
@@ -221,18 +244,12 @@ export async function verifyCandidatesLazy(
         confirmedCount += 1;
       } else if (outcome.status === 'rate_limited') {
         confirmedCount += 1;
-      } else if (outcome.status === 'overloaded') {
-        sawOverload = true;
-      } else if (
-        routingMode === 'balanced' &&
-        !reorderedForBalancedFree &&
-        outcome.status === 'zero_quota'
-      ) {
-        // Free-tier key confirmed via limit: 0 in Fast & Stable mode: pivot remaining queue to
-        // high-quota Flash-Lite and fast Flash models without affecting paid keys on transient 503.
-        reorderedForBalancedFree = true;
+      } else if (!pivotedForFreeTier && outcome.status === 'zero_quota') {
+        // Free-tier key confirmed via limit: 0: pivot remaining queue immediately to fast
+        // high-quota free models while keeping paid keys in canonical flagship order on 503.
+        pivotedForFreeTier = true;
         const alreadyProbed = probeQueue.slice(0, probedCount);
-        const remainingOrdered = orderBalancedFreeCandidates(probeQueue.slice(probedCount));
+        const remainingOrdered = orderFreeTierCandidates(probeQueue.slice(probedCount));
         probeQueue = [...alreadyProbed, ...remainingOrdered];
       }
     }
@@ -248,11 +265,10 @@ export async function verifyCandidatesLazy(
 
   const usableModels: GeminiModelInfo[] = [];
   const unknownModels: GeminiModelInfo[] = [];
-  let sawZeroQuota = false;
 
   for (const outcome of rankedOutcomes) {
     if (outcome.status === 'zero_quota') {
-      sawZeroQuota = true;
+      continue;
     } else if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
       usableModels.push({ ...outcome.model, unverified: false, probed: true });
     } else if (outcome.status === 'overloaded') {
@@ -270,27 +286,18 @@ export async function verifyCandidatesLazy(
         )
       : [];
 
-  const standbyModels =
-    sawZeroQuota && !reorderedForBalancedFree
-      ? [
-          ...remainingPool.filter((m) => !isLikelyPaidTier(m.id)),
-          ...remainingPool.filter((m) => isLikelyPaidTier(m.id)),
-        ]
-      : remainingPool;
+  const standbyModels = pivotedForFreeTier
+    ? remainingPool.filter((m) => !isLikelyPaidTier(m.id))
+    : remainingPool;
 
-  // In balanced mode after pivoting to a fast responsive model, place confirmed live 200 OK
-  // ahead of any busy 503 model so subsequent turns stay fast without retrying congested models.
-  const orderedUsable = reorderedForBalancedFree
-    ? [
-        ...usableModels.filter((m) => okIds.has(m.id)),
-        ...usableModels.filter((m) => !okIds.has(m.id)),
-      ]
-    : usableModels;
-
-  const combined = [...orderedUsable, ...standbyModels, ...unknownModels].slice(
-    0,
-    VERIFICATION_TARGET_COUNT
-  );
+  const seenIds = new Set<string>();
+  const combined = [...usableModels, ...standbyModels, ...unknownModels]
+    .filter((m) => {
+      if (seenIds.has(m.id)) return false;
+      seenIds.add(m.id);
+      return true;
+    })
+    .slice(0, VERIFICATION_TARGET_COUNT);
   return {
     verified: true,
     models: applyVerifiedFirstBadge(combined, okIds),

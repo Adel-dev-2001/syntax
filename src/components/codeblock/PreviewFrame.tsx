@@ -43,16 +43,22 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
           </div>
 
           <div className="relative overflow-hidden">
-            <iframe
-              key={refreshKey}
-              ref={iframeRef}
-              srcDoc={executableHtml}
-              title="Interactive App Sandbox"
-              sandbox="allow-scripts allow-forms allow-modals"
-              className="w-full h-[480px] sm:h-[540px] border-none bg-black block"
-            />
+            {isFullscreen ? (
+              <div className="w-full h-[480px] sm:h-[540px] bg-black flex items-center justify-center text-xs text-zinc-400 font-sans">
+                Preview is open in fullscreen mode.
+              </div>
+            ) : (
+              <iframe
+                key={refreshKey}
+                ref={iframeRef}
+                srcDoc={executableHtml}
+                title="Interactive App Sandbox"
+                sandbox="allow-scripts allow-forms allow-modals"
+                className="w-full h-[480px] sm:h-[540px] border-none bg-black block"
+              />
+            )}
 
-            {isPaused && (
+            {isPaused && !isFullscreen && (
               <div
                 onClick={onTogglePause}
                 className="absolute inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center cursor-pointer animate-fade-in select-none p-4"

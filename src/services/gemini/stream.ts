@@ -121,6 +121,8 @@ export async function readGeminiSseStream(
     const trimmed = rawLine.trim();
     if (!trimmed) {
       flushPendingJson();
+      // Blank line terminates the SSE event; discard any malformed leftover so later events parse.
+      pendingDataLines = [];
       return;
     }
     if (trimmed.startsWith('data:')) {

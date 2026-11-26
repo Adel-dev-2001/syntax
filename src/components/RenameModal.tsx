@@ -18,16 +18,23 @@ export const RenameModal: React.FC<RenameModalProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setTitle(initialTitle);
-      setTimeout(() => {
-        if (inputRef.current) {
-          inputRef.current.focus();
-          inputRef.current.select();
-        }
-      }, 50);
-    }
-  }, [isOpen, initialTitle]);
+    if (!isOpen) return;
+    setTitle(initialTitle);
+    const focusTimer = setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.select();
+      }
+    }, 50);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, initialTitle, onClose]);
 
   if (!isOpen) return null;
 
@@ -40,17 +47,13 @@ export const RenameModal: React.FC<RenameModalProps> = ({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  };
-
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Rename chat"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
       onClick={onClose}
-      onKeyDown={handleKeyDown}
     >
       <div
         className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1a1b24] border border-zinc-200/80 dark:border-white/10 shadow-2xl p-5 space-y-4 animate-slide-up text-left"
@@ -74,6 +77,8 @@ export const RenameModal: React.FC<RenameModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
+            title="Close (Esc)"
             className="w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />

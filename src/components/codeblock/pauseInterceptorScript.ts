@@ -11,9 +11,16 @@ export function buildPauseInterceptorScript(): string {
 (function() {
   window.__syntax_is_paused = false;
   var _origRAF = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
+  var _origCancelRAF = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : null;
   var _origSetInterval = window.setInterval ? window.setInterval.bind(window) : null;
   var _origSetTimeout = window.setTimeout ? window.setTimeout.bind(window) : null;
+  var _origClearTimeout = window.clearTimeout ? window.clearTimeout.bind(window) : null;
+  var _nextRafId = 1;
+  var _rafPending = {};
   var _rafQueue = [];
+  var _nextTimeoutId = 1;
+  var _timeoutPending = {};
+  var _pausedTimeouts = [];
 
   window.alert = function(msg) {
     try {
@@ -47,17 +54,32 @@ export function buildPauseInterceptorScript(): string {
 
   if (_origRAF) {
     window.requestAnimationFrame = function(cb) {
+      var id = _nextRafId++;
       if (window.__syntax_is_paused) {
-        _rafQueue.push(cb);
-        return -1;
+        _rafPending[id] = { cb: cb, nativeId: null };
+        _rafQueue.push(id);
+        return id;
       }
-      return _origRAF(function(time) {
+      var nativeId = _origRAF(function(time) {
+        if (!_rafPending[id]) return;
         if (window.__syntax_is_paused) {
-          _rafQueue.push(cb);
+          _rafPending[id].nativeId = null;
+          _rafQueue.push(id);
         } else {
+          delete _rafPending[id];
           cb(time);
         }
       });
+      _rafPending[id] = { cb: cb, nativeId: nativeId };
+      return id;
+    };
+    window.cancelAnimationFrame = function(id) {
+      var entry = _rafPending[id];
+      if (!entry) return;
+      delete _rafPending[id];
+      if (entry.nativeId !== null && _origCancelRAF) {
+        _origCancelRAF(entry.nativeId);
+      }
     };
   }
 
@@ -75,13 +97,33 @@ export function buildPauseInterceptorScript(): string {
   if (_origSetTimeout) {
     window.setTimeout = function(fn, delay) {
       var args = Array.prototype.slice.call(arguments, 2);
-      return _origSetTimeout(function retry() {
+      var id = _nextTimeoutId++;
+      var entry = { fn: fn, args: args, nativeId: null };
+      _timeoutPending[id] = entry;
+      entry.nativeId = _origSetTimeout(function() {
+        if (!_timeoutPending[id]) return;
         if (window.__syntax_is_paused) {
-          _origSetTimeout(retry, 50);
-        } else if (typeof fn === 'function') {
-          fn.apply(null, args);
+          entry.nativeId = null;
+          _pausedTimeouts.push(id);
+        } else {
+          delete _timeoutPending[id];
+          if (typeof fn === 'function') {
+            fn.apply(null, args);
+          }
         }
       }, delay);
+      return id;
+    };
+    window.clearTimeout = function(id) {
+      var entry = _timeoutPending[id];
+      if (!entry) {
+        if (_origClearTimeout) _origClearTimeout(id);
+        return;
+      }
+      delete _timeoutPending[id];
+      if (entry.nativeId !== null && _origClearTimeout) {
+        _origClearTimeout(entry.nativeId);
+      }
     };
   }
 
@@ -119,7 +161,30 @@ export function buildPauseInterceptorScript(): string {
     var queued = _rafQueue.slice();
     _rafQueue = [];
     for (var j = 0; j < queued.length; j++) {
-      if (_origRAF) _origRAF(queued[j]);
+      var rafId = queued[j];
+      var rafEntry = _rafPending[rafId];
+      if (rafEntry && _origRAF) {
+        (function(id, entry) {
+          entry.nativeId = _origRAF(function(time) {
+            if (!_rafPending[id]) return;
+            delete _rafPending[id];
+            entry.cb(time);
+          });
+        })(rafId, rafEntry);
+      }
+    }
+
+    var dueTimeouts = _pausedTimeouts.slice();
+    _pausedTimeouts = [];
+    for (var k = 0; k < dueTimeouts.length; k++) {
+      var tid = dueTimeouts[k];
+      var tEntry = _timeoutPending[tid];
+      if (tEntry) {
+        delete _timeoutPending[tid];
+        if (typeof tEntry.fn === 'function') {
+          tEntry.fn.apply(null, tEntry.args);
+        }
+      }
     }
   }
 
@@ -141,6 +206,16 @@ export function buildPauseInterceptorScript(): string {
       } catch(err) {
         // Ignore if parent frame is unreachable.
       }
+    }
+    var target = e.target;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
     }
     if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) {
       e.preventDefault();

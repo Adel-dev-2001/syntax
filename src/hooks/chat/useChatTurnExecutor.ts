@@ -222,15 +222,12 @@ export function useChatTurnExecutor({
       };
 
       try {
-        const explicitModel = settings.preferredModelId?.trim() || '';
-        const targetModel = explicitModel || settings.selectedModel;
         const response = await sendGeminiChat({
           apiKey: settings.apiKey,
-          model: targetModel,
+          model: settings.selectedModel,
           messages: historyMessages,
           systemInstruction: buildSystemInstructionFromSettings(settings),
           temperature: settings.temperature,
-          pinnedModel: Boolean(explicitModel),
           stream: settings.streamResponse !== false,
           onToken: handleLiveToken,
         });
@@ -239,12 +236,6 @@ export function useChatTurnExecutor({
         handleModelResponseNotifications(response);
 
         const finalModel = response.modelUsed || settings.selectedModel || FALLBACK_MODEL_ID;
-        const fallbackExtra: Partial<ChatMessage> =
-          response.switchedFrom &&
-          response.switchedReason &&
-          response.switchedReason !== 'recovered'
-            ? { switchedFrom: response.switchedFrom, switchedReason: response.switchedReason }
-            : {};
 
         if (hasCreatedStreamBubble) {
           targetStreamText = response.text;
@@ -252,7 +243,6 @@ export function useChatTurnExecutor({
           finalExtra = {
             latencyMs: response.latencyMs,
             tokensEstimated: response.estimatedTokens,
-            ...fallbackExtra,
           };
 
           const isViewed = activeSessionIdRef.current === targetSessionId;
@@ -275,7 +265,6 @@ export function useChatTurnExecutor({
             modelName: finalModel,
             latencyMs: response.latencyMs,
             estimatedTokens: response.estimatedTokens,
-            extra: fallbackExtra,
             setSessions,
             persistSessions,
             activeSessionIdRef,

@@ -21,7 +21,6 @@ interface RevealLocalMessageParams {
   modelName: string;
   latencyMs?: number;
   estimatedTokens?: number;
-  extra?: Partial<ChatMessage>;
   setSessions: Dispatch<SetStateAction<ChatSession[]>>;
   persistSessions: (nextSessions: ChatSession[]) => void;
   activeSessionIdRef: MutableRefObject<string | null>;
@@ -40,7 +39,6 @@ export async function revealLocalMessageToSession({
   modelName,
   latencyMs,
   estimatedTokens,
-  extra,
   setSessions,
   persistSessions,
   activeSessionIdRef,
@@ -55,7 +53,6 @@ export async function revealLocalMessageToSession({
     model: modelName,
     latencyMs,
     tokensEstimated: estimatedTokens,
-    ...extra,
     isStreaming: true,
   };
 

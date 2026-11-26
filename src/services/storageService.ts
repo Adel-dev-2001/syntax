@@ -13,7 +13,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
   rememberApiKey: DEFAULT_REMEMBER_API_KEY,
   selectedModel: DEFAULT_MODEL_ID,
-  preferredModelId: '',
   temperature: 0.7,
   customSystemPrompt: '',
   streamResponse: true,
@@ -230,16 +229,10 @@ export const StorageService = {
           )
         : [];
 
-      const rawPreferred =
-        typeof parsed.preferredModelId === 'string' ? parsed.preferredModelId.trim() : '';
-      const preferredModelId =
-        rawPreferred && !isForbiddenOrObsoleteModel(rawPreferred) ? rawPreferred : '';
-
       return {
         ...DEFAULT_SETTINGS,
         ...parsed,
         selectedModel: model,
-        preferredModelId,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         rememberApiKey,
         apiKey: resolvedKey,

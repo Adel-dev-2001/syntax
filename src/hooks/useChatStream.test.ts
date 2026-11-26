@@ -44,11 +44,10 @@ describe('useChatNotifications failover alerts and preference syncing', () => {
     },
   ];
 
-  it('emits an overload toast, updates selectedModel, and preserves preferredModelId on temporary 503 failover', () => {
+  it('updates active selectedModel silently on background failover without noisy toasts', () => {
     let currentSettings: AppSettings = {
       ...DEFAULT_SETTINGS,
       apiKey: 'AIzaNotifyKey',
-      preferredModelId: 'gemini-3.8-flash',
       selectedModel: 'gemini-3.8-flash',
     };
     const settingsRef = { current: currentSettings };
@@ -79,37 +78,14 @@ describe('useChatNotifications failover alerts and preference syncing', () => {
       });
     });
 
-    expect(addToast).toHaveBeenCalledWith(
-      'info',
-      'Gemini 3.8 Flash is temporarily busy',
-      expect.stringContaining('Answered with Gemini 3.5 Flash Lite instead.')
-    );
+    expect(addToast).not.toHaveBeenCalled();
     expect(currentSettings.selectedModel).toBe('gemini-3.5-flash-lite');
-    expect(currentSettings.preferredModelId).toBe('gemini-3.8-flash');
-
-    // Recovering back to the preferred model announces availability and restores selectedModel.
-    act(() => {
-      result.current({
-        text: 'Recovered answer',
-        modelUsed: 'gemini-3.8-flash',
-        latencyMs: 650,
-        estimatedTokens: 18,
-      });
-    });
-
-    expect(addToast).toHaveBeenLastCalledWith(
-      'success',
-      'Gemini 3.8 Flash is available again',
-      expect.stringContaining('Gemini 3.8 Flash')
-    );
-    expect(currentSettings.selectedModel).toBe('gemini-3.8-flash');
   });
 
-  it('emits a warning toast and clears preferredModelId when a pinned model is unavailable on the key', () => {
+  it('refreshes availableModels silently when a model is pruned and alerts only on safety or full exhaustion', () => {
     let currentSettings: AppSettings = {
       ...DEFAULT_SETTINGS,
       apiKey: 'AIzaNotifyKey',
-      preferredModelId: 'gemini-3.8-flash',
       selectedModel: 'gemini-3.8-flash',
     };
     const settingsRef = { current: currentSettings };
@@ -142,13 +118,23 @@ describe('useChatNotifications failover alerts and preference syncing', () => {
       });
     });
 
-    expect(addToast).toHaveBeenCalledWith(
-      'warning',
-      'Gemini 3.8 Flash unavailable on this key',
-      expect.stringContaining('Answered with Gemini 3.5 Flash Lite instead.')
-    );
+    expect(addToast).not.toHaveBeenCalled();
     expect(setAvailableModels).toHaveBeenCalledTimes(1);
     expect(currentSettings.selectedModel).toBe('gemini-3.5-flash-lite');
-    expect(currentSettings.preferredModelId).toBe('');
+
+    act(() => {
+      result.current({
+        text: '',
+        modelUsed: 'gemini-3.5-flash-lite',
+        latencyMs: 300,
+        estimatedTokens: 0,
+        isSafetyBlocked: true,
+      });
+    });
+    expect(addToast).toHaveBeenCalledWith(
+      'warning',
+      'Safety filter triggered',
+      expect.stringContaining('safety guidelines')
+    );
   });
 });

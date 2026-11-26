@@ -48,10 +48,7 @@ export function useQuotaResetMonitor({
         }
 
         if (storedPtDay !== currentPtDay) {
-          const pinnedId = settingsRef.current.preferredModelId?.trim() || '';
-          const targetModel =
-            (pinnedId && availableModelsRef.current.find((m) => m.id === pinnedId)) ||
-            availableModelsRef.current[0];
+          const targetModel = availableModelsRef.current[0];
           const wasInFallbackOrCooldown =
             Boolean(targetModel && settingsRef.current.selectedModel !== targetModel.id) ||
             Boolean(targetModel && isModelInCooldown(targetModel.id));
@@ -86,10 +83,7 @@ export function useQuotaResetMonitor({
         clearVerifiedModelsCache();
 
         if (hasApiKey) {
-          const pinnedId = settingsRef.current.preferredModelId?.trim() || '';
-          const targetModel =
-            (pinnedId && availableModelsRef.current.find((m) => m.id === pinnedId)) ||
-            availableModelsRef.current[0];
+          const targetModel = availableModelsRef.current[0];
           if (targetModel) {
             setAndPersistSettings((prev) => ({ ...prev, selectedModel: targetModel.id }));
           }

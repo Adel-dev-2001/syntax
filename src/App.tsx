@@ -216,7 +216,6 @@ export const App: React.FC = () => {
       <div className="flex-1 flex flex-col h-full min-w-0 relative transition-all duration-300 z-10">
         <ChatHeader
           currentModel={settings.selectedModel}
-          preferredModelId={settings.preferredModelId}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={handleToggleSidebar}
           theme={settings.theme || 'light'}
@@ -294,7 +293,6 @@ export const App: React.FC = () => {
               ...newSettings,
               theme: prev.theme || 'light',
               apiKey: '',
-              preferredModelId: '',
               selectedModel: DEFAULT_FREE_MODELS[0].id,
             }));
             return;
@@ -307,7 +305,6 @@ export const App: React.FC = () => {
             setAndPersistSettings((prev) => ({
               ...newSettings,
               apiKey: trimmedNewKey,
-              preferredModelId: '',
               theme: prev.theme || 'light',
             }));
             return;

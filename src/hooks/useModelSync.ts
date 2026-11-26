@@ -96,7 +96,6 @@ export function useModelSync({
     try {
       const currentModels = availableModelsRef.current;
       const currentSelected = settingsRef.current.selectedModel;
-      const pinnedModelId = settingsRef.current.preferredModelId?.trim() || '';
 
       const sync = await syncLiveModelsWithGoogle(currentKey, currentModels, currentSelected);
       if (!sync || activeSyncIdRef.current !== syncId) return;
@@ -104,15 +103,12 @@ export function useModelSync({
       availableModelsRef.current = sync.updatedModels;
       setAvailableModels(sync.updatedModels);
 
-      // Align selected model automatically on first live sync unless the user pinned a
-      // still-available model or the current failover model is healthy while #1 hit daily limit.
+      // Align selected model automatically on first live sync unless the current failover
+      // model is healthy while #1 hit daily quota limit.
       if (!hasSyncedLiveOnceRef.current) {
         hasSyncedLiveOnceRef.current = true;
         const preferredId = getPreferredActiveModel(sync.updatedModels);
         const topModelId = sync.updatedModels[0]?.id;
-        const pinnedStillAvailable = Boolean(
-          pinnedModelId && sync.updatedModels.some((m) => m.id === pinnedModelId)
-        );
         const currentInList = sync.updatedModels.find((m) => m.id === currentSelected);
         const keepHealthyFailoverModel =
           Boolean(
@@ -122,20 +118,11 @@ export function useModelSync({
             topModelId && topModelId !== currentSelected && hasDailyQuotaHitToday(topModelId)
           );
 
-        const resolvedId = pinnedStillAvailable
-          ? pinnedModelId
-          : keepHealthyFailoverModel
-            ? currentSelected
-            : preferredId || currentSelected;
-        const clearStalePinned = Boolean(
-          pinnedModelId && !sync.unverified && !pinnedStillAvailable
-        );
-        if ((resolvedId && resolvedId !== currentSelected) || clearStalePinned) {
-          setAndPersistSettingsRef.current((prev) => ({
-            ...prev,
-            ...(resolvedId ? { selectedModel: resolvedId } : {}),
-            ...(clearStalePinned ? { preferredModelId: '' } : {}),
-          }));
+        const resolvedId = keepHealthyFailoverModel
+          ? currentSelected
+          : preferredId || currentSelected;
+        if (resolvedId && resolvedId !== currentSelected) {
+          setAndPersistSettingsRef.current((prev) => ({ ...prev, selectedModel: resolvedId }));
         }
 
         const activeModel =
@@ -179,7 +166,6 @@ export function useModelSync({
       const preferredId = getPreferredActiveModel(sync.updatedModels);
 
       if (
-        !pinnedModelId &&
         topWasReleased &&
         newTopModel.id !== currentSelected &&
         !isModelInCooldown(newTopModel.id)
@@ -198,10 +184,6 @@ export function useModelSync({
         setAndPersistSettingsRef.current((prev) => ({
           ...prev,
           selectedModel: fallback.id,
-          preferredModelId:
-            prev.preferredModelId && sync.updatedModels.some((m) => m.id === prev.preferredModelId)
-              ? prev.preferredModelId
-              : '',
         }));
         addToastRef.current(
           wasDiscontinued ? 'warning' : 'info',

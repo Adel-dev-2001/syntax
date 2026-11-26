@@ -30,7 +30,6 @@ export interface SendGeminiChatParams {
   messages: ChatMessage[];
   systemInstruction?: string;
   temperature?: number;
-  pinnedModel?: boolean;
   stream?: boolean;
   onToken?: (accumulatedText: string, activeModelId: string) => void;
 }
@@ -77,7 +76,6 @@ export async function sendGeminiChat({
   messages,
   systemInstruction,
   temperature = 0.7,
-  pinnedModel = false,
   stream = true,
   onToken,
 }: SendGeminiChatParams): Promise<GeminiChatResponse> {
@@ -96,9 +94,7 @@ export async function sendGeminiChat({
 
   const cachedModels = getCachedAvailableModels();
   const baseModels = cachedModels.length > 0 ? cachedModels : SEED_MODELS;
-  const orderedIds = pinnedModel
-    ? orderFailoverModels(baseModels, model)
-    : orderFailoverModels(baseModels);
+  const orderedIds = orderFailoverModels(baseModels);
   const requestedModel = model && orderedIds.includes(model) ? model : orderedIds[0];
   const requestedIdx = requestedModel ? orderedIds.indexOf(requestedModel) : 0;
   const readyIds = orderedIds.filter((id) => !isModelInCooldown(id));
@@ -155,8 +151,7 @@ export async function sendGeminiChat({
               contents,
               fullSystemText,
               temperature,
-              includeThinkingConfig,
-              pinnedModel
+              includeThinkingConfig
             )
           ),
         },

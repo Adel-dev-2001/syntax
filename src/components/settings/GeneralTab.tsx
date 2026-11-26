@@ -28,7 +28,6 @@ interface GeneralTabProps {
   testMessage: string;
   modelList: GeminiModelInfo[];
   onSelectTheme: (theme: 'light' | 'dark') => void;
-  onSelectPreferredModel?: (modelId: string) => void;
   onTestApiKey: () => void;
   onClearKey: () => void;
 }
@@ -52,7 +51,6 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
   testMessage,
   modelList,
   onSelectTheme,
-  onSelectPreferredModel,
   onTestApiKey,
   onClearKey,
 }) => {
@@ -237,7 +235,6 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
         syncError={syncError}
         testStatus={testStatus}
         modelList={modelList}
-        onSelectPreferredModel={onSelectPreferredModel}
       />
     </div>
   );

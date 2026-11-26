@@ -63,7 +63,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setConfirmDialog,
     handleClearKey,
     handleTestApiKey,
-    handleSelectPreferredModel,
     handleAddMemory,
     handleStartEditMemory,
     handleSaveEditMemory,
@@ -161,7 +160,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 testMessage={testMessage}
                 modelList={modelList}
                 onSelectTheme={handleSelectTheme}
-                onSelectPreferredModel={handleSelectPreferredModel}
                 onTestApiKey={() => void handleTestApiKey()}
                 onClearKey={handleClearKey}
               />

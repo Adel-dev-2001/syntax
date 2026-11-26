@@ -71,11 +71,10 @@ describe('ChatHeader model status pill', () => {
     expect(screen.queryByText('Gemini 2.5 Flash')).not.toBeInTheDocument();
   });
 
-  it('shows Fallback pill when preferred manual model fell back to a standby model', () => {
+  it('renders verified active model cleanly without extra mode or fallback clutter badges', () => {
     render(
       <ChatHeader
         currentModel="gemini-3.5-flash-lite"
-        preferredModelId="gemini-3.8-flash"
         sidebarOpen={false}
         onToggleSidebar={() => {}}
         theme="light"
@@ -87,18 +86,9 @@ describe('ChatHeader model status pill', () => {
             id: 'gemini-3.5-flash-lite',
             name: 'Gemini 3.5 Flash Lite',
             badge: 'Lite',
-            description: 'Standby model',
+            description: 'Active model',
             maxTokens: 1_048_576,
             recommendedFor: 'Fast queries',
-            unverified: false,
-          },
-          {
-            id: 'gemini-3.8-flash',
-            name: 'Gemini 3.8 Flash',
-            badge: 'Newest',
-            description: 'Preferred model',
-            maxTokens: 1_048_576,
-            recommendedFor: 'General',
             unverified: false,
           },
         ]}
@@ -106,7 +96,8 @@ describe('ChatHeader model status pill', () => {
     );
 
     expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
-    expect(screen.getByText('Fallback')).toBeInTheDocument();
-    expect(screen.getByTitle(/Gemini 3\.8 Flash is temporarily unavailable/i)).toBeInTheDocument();
+    expect(screen.queryByText('Fallback')).not.toBeInTheDocument();
+    expect(screen.queryByText('Manual')).not.toBeInTheDocument();
+    expect(screen.queryByText('Auto')).not.toBeInTheDocument();
   });
 });

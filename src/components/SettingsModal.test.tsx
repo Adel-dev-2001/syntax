@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { SettingsModal } from './SettingsModal';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import { DEFAULT_REMEMBER_API_KEY, STORAGE_KEYS } from '../services/storageKeys';
-import { AppSettings } from '../types/chat';
 import * as geminiApi from '../services/geminiApi';
 
 describe('SettingsModal honesty, key persistence default, and safe reset controls', () => {
@@ -442,131 +441,45 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
     }
   });
 
-  it('switches instantly between Auto and a manually chosen model in Model preference without triggering slow probes', () => {
-    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection');
-    const savedSnapshots: AppSettings[] = [];
+  it('renders a calm single automatic engine card without manual model dropdown or fallback clutter', () => {
+    render(
+      <SettingsModal
+        isOpen={true}
+        onClose={() => {}}
+        onSave={() => {}}
+        onClearConversations={() => {}}
+        settings={{
+          ...DEFAULT_SETTINGS,
+          apiKey: 'AIzaCalmAutomaticKey',
+          selectedModel: 'gemini-4-hydrogen',
+        }}
+        availableModels={[
+          {
+            id: 'gemini-4-hydrogen',
+            name: 'Gemini 4 Hydrogen',
+            badge: 'Newest',
+            description: 'Highest working free model',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Reasoning',
+            unverified: false,
+          },
+          {
+            id: 'gemini-3.5-flash-lite',
+            name: 'Gemini 3.5 Flash Lite',
+            badge: 'Lite',
+            description: 'Verified standby',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Fast responses',
+            unverified: false,
+          },
+        ]}
+      />
+    );
 
-    function StatefulModelPickerWrapper() {
-      const [settings, setSettings] = useState<AppSettings>({
-        ...DEFAULT_SETTINGS,
-        apiKey: 'AIzaModelPickerKey',
-        preferredModelId: '',
-        selectedModel: 'gemini-3.5-flash-lite',
-      });
-      return (
-        <SettingsModal
-          isOpen={true}
-          onClose={() => {}}
-          onSave={(next) => {
-            savedSnapshots.push(next);
-            setSettings(next);
-          }}
-          onClearConversations={() => {}}
-          settings={settings}
-          availableModels={[
-            {
-              id: 'gemini-3.5-flash-lite',
-              name: 'Gemini 3.5 Flash Lite',
-              badge: 'Newest',
-              description: 'Fast default',
-              maxTokens: 1_048_576,
-              recommendedFor: 'Fast responses',
-              unverified: false,
-            },
-            {
-              id: 'gemini-4-hydrogen',
-              name: 'Gemini 4 Hydrogen',
-              badge: 'Stable',
-              description: 'Flagship free',
-              maxTokens: 1_048_576,
-              recommendedFor: 'Reasoning',
-              unverified: false,
-            },
-          ]}
-        />
-      );
-    }
-
-    try {
-      render(<StatefulModelPickerWrapper />);
-      const select = screen.getByLabelText(/Model preference/i) as HTMLSelectElement;
-      expect(select.value).toBe('');
-      expect(screen.getByText('Auto')).toBeInTheDocument();
-
-      // Pin Gemini 4 Hydrogen manually -> instant 0ms switch, zero network probes
-      fireEvent.change(select, { target: { value: 'gemini-4-hydrogen' } });
-      expect(select.value).toBe('gemini-4-hydrogen');
-      expect(screen.getByText('Manual')).toBeInTheDocument();
-      expect(testSpy).not.toHaveBeenCalled();
-      expect(savedSnapshots[savedSnapshots.length - 1]).toMatchObject({
-        preferredModelId: 'gemini-4-hydrogen',
-        selectedModel: 'gemini-4-hydrogen',
-      });
-
-      // Switch back to Auto -> restores Auto default immediately
-      fireEvent.change(select, { target: { value: '' } });
-      expect(select.value).toBe('');
-      expect(screen.getByText('Auto')).toBeInTheDocument();
-      expect(savedSnapshots[savedSnapshots.length - 1]).toMatchObject({
-        preferredModelId: '',
-        selectedModel: 'gemini-3.5-flash-lite',
-      });
-    } finally {
-      testSpy.mockRestore();
-    }
-  });
-
-  it('shows active fallback model and overload explanation in Settings when preferred model fell back', () => {
-    const overloadSpy = vi
-      .spyOn(geminiApi, 'isModelOverloaded')
-      .mockImplementation((id) => id === 'gemini-3.8-flash');
-
-    try {
-      render(
-        <SettingsModal
-          isOpen={true}
-          onClose={() => {}}
-          onSave={() => {}}
-          onClearConversations={() => {}}
-          settings={{
-            ...DEFAULT_SETTINGS,
-            apiKey: 'AIzaFallbackSettingsKey',
-            preferredModelId: 'gemini-3.8-flash',
-            selectedModel: 'gemini-3.5-flash-lite',
-          }}
-          availableModels={[
-            {
-              id: 'gemini-3.5-flash-lite',
-              name: 'Gemini 3.5 Flash Lite',
-              badge: 'Lite',
-              description: 'Fast default',
-              maxTokens: 1_048_576,
-              recommendedFor: 'Fast responses',
-              unverified: false,
-            },
-            {
-              id: 'gemini-3.8-flash',
-              name: 'Gemini 3.8 Flash',
-              badge: 'Newest',
-              description: 'Preferred model',
-              maxTokens: 1_048_576,
-              recommendedFor: 'General',
-              unverified: false,
-            },
-          ]}
-        />
-      );
-
-      expect(screen.getByText('Fallback active')).toBeInTheDocument();
-      expect(screen.getByText('Fallback')).toBeInTheDocument();
-      expect(screen.getByText('gemini-3.5-flash-lite - 1 standby ready')).toBeInTheDocument();
-      expect(
-        screen.getByText(/temporarily busy on Google servers \(high demand\)/i)
-      ).toBeInTheDocument();
-      const select = screen.getByLabelText(/Model preference/i) as HTMLSelectElement;
-      expect(select.value).toBe('gemini-3.8-flash');
-    } finally {
-      overloadSpy.mockRestore();
-    }
+    expect(screen.getByText('Gemini 4 Hydrogen')).toBeInTheDocument();
+    expect(screen.getByText('Verified')).toBeInTheDocument();
+    expect(screen.getByText('gemini-4-hydrogen - 1 standby ready')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Model preference/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Fallback active')).not.toBeInTheDocument();
   });
 });

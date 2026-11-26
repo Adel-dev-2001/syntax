@@ -10,16 +10,12 @@ export type GeminiErrorKind =
 
 export type Role = 'user' | 'assistant' | 'system';
 
-export type ModelSwitchReason = 'quota' | 'overload' | 'deprecated' | 'recovered';
-
 export interface ChatMessage {
   id: string;
   role: Role;
   content: string;
   timestamp: number;
   model?: string;
-  switchedFrom?: string;
-  switchedReason?: ModelSwitchReason;
   latencyMs?: number;
   tokensEstimated?: number;
   images?: string[];
@@ -69,8 +65,6 @@ export interface AppSettings {
   apiKey: string;
   rememberApiKey?: boolean;
   selectedModel: string;
-  /** Empty or undefined selects Auto (Recommended); a model ID tries that model first. */
-  preferredModelId?: string;
   temperature: number;
   customSystemPrompt: string;
   selectedPersonaId?: string;

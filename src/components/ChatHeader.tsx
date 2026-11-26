@@ -24,8 +24,6 @@ export const ModernSidebarOpenIcon: React.FC<{ className?: string }> = ({
 
 interface ChatHeaderProps {
   currentModel: string;
-  preferredModelId?: string;
-  isManualModel?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   theme: 'light' | 'dark';
@@ -40,8 +38,6 @@ interface ChatHeaderProps {
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
   currentModel,
-  preferredModelId = '',
-  isManualModel = false,
   sidebarOpen,
   onToggleSidebar,
   theme,
@@ -56,19 +52,6 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   const modelOptions =
     availableModels && availableModels.length > 0 ? availableModels : getCachedAvailableModels();
   const activeModel = modelOptions.find((m) => m.id === currentModel) || modelOptions[0];
-  const trimmedPreferred = preferredModelId.trim();
-  const preferredModel = trimmedPreferred
-    ? modelOptions.find((m) => m.id === trimmedPreferred)
-    : undefined;
-  const isFallbackActive = Boolean(
-    !activeModel?.unverified &&
-    preferredModel &&
-    activeModel &&
-    activeModel.id !== preferredModel.id
-  );
-  const effectiveManual = Boolean(
-    (preferredModel && activeModel?.id === preferredModel.id) || (!preferredModel && isManualModel)
-  );
   const hasLiveModels = isApiConfigured && modelOptions.length > 0;
   const allUnverified = modelOptions.every((m) => m.unverified);
   const browserOffline = !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
@@ -154,35 +137,19 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             type="button"
             onClick={onOpenSettings}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 border border-zinc-200/70 dark:border-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 shadow-sm transition-colors cursor-pointer"
-            title={
-              isFallbackActive && preferredModel
-                ? `Fallback active: ${preferredModel.name} is temporarily unavailable — currently using ${activeModel?.name || modelOptions[0].name}. Click to manage in Settings.`
-                : `Powered by Google Gemini — Active model: ${activeModel?.name || modelOptions[0].name}`
-            }
+            title={`Powered by Google Gemini — Active model: ${activeModel?.name || modelOptions[0].name}`}
           >
             <span
               className={`w-2 h-2 rounded-full ${
-                activeModel?.unverified || isFallbackActive
-                  ? 'bg-amber-500'
-                  : 'bg-emerald-500 animate-pulse'
+                activeModel?.unverified ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'
               }`}
             />
             <span>{activeModel?.name || modelOptions[0].name}</span>
-            <span
-              className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
-                activeModel?.unverified || isFallbackActive
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                  : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
-              }`}
-            >
-              {activeModel?.unverified
-                ? 'Unverified'
-                : isFallbackActive
-                  ? 'Fallback'
-                  : effectiveManual
-                    ? 'Manual'
-                    : 'Auto'}
-            </span>
+            {activeModel?.unverified && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                Unverified
+              </span>
+            )}
           </button>
         )}
       </div>

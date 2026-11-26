@@ -26,13 +26,11 @@ export function buildChatRequestBody(
   contents: GeminiRequestContent[],
   fullSystemText: string,
   temperature: number,
-  includeThinkingConfig: boolean,
-  pinnedModel: boolean
+  includeThinkingConfig: boolean
 ): GeminiRequestBody {
   const parsedVersion = parseModelVersion(activeModel);
   const isGen4OrNewer = parsedVersion !== null && parsedVersion.major >= 4;
   const isGen3OrNewer = parsedVersion !== null && parsedVersion.major >= 3;
-  const gen4ThinkingLevel = pinnedModel ? 'medium' : 'low';
 
   return {
     contents,
@@ -40,7 +38,7 @@ export function buildChatRequestBody(
       ...(isGen3OrNewer ? {} : { maxOutputTokens: 8192 }),
       ...(isGen4OrNewer ? {} : { temperature }),
       ...(isGen4OrNewer && includeThinkingConfig
-        ? { thinkingConfig: { thinkingLevel: gen4ThinkingLevel } }
+        ? { thinkingConfig: { thinkingLevel: 'low' } }
         : {}),
     },
     systemInstruction: { parts: [{ text: fullSystemText }] },

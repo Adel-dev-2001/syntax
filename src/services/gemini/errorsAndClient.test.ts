@@ -1024,16 +1024,48 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
     const freeRes = await verifyCandidatesLazy(catalog, 'AIzaAutoFreeKey');
     expect(freeRes.verified).toBe(true);
-    // Probe #1 checks 4-carbon (limit: 0), skips 4-argon, and checks free candidates in parallel.
+    // Probe #1 checks 4-carbon (limit: 0), skips 4-argon, and checks free candidates in parallel
+    // in canonical highest-to-lowest order so the highest live model (4-hydrogen) wins automatically.
     expect(probedFreeIds[0]).toBe('gemini-4-carbon');
     expect(probedFreeIds).not.toContain('gemini-4-argon');
-    // Picker includes ONLY models that returned 200 OK live (excludes 503 3.8-flash & limit:0 omni).
     expect(freeRes.models.map((m) => m.id)).toEqual([
+      'gemini-4-hydrogen',
       'gemini-3.5-flash-lite',
       'gemini-3-flash-preview',
-      'gemini-4-hydrogen',
     ]);
     expect(freeRes.models.every((m) => m.probed)).toBe(true);
+
+    // When higher free models (4-hydrogen and 3.8-flash) are both overloaded 503 during peak hours,
+    // parallel live verification automatically activates the next responsive model (3.5-flash-lite).
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        const match = /models\/([^/:]+):/.exec(url);
+        const id = match?.[1] || '';
+        if (id === 'gemini-4-carbon' || id === 'gemini-omni-1.1-flash') {
+          return new Response(JSON.stringify({ error: { message: 'Quota exceeded, limit: 0' } }), {
+            status: 429,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (id === 'gemini-4-hydrogen' || id === 'gemini-3.8-flash') {
+          return new Response(
+            JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+    const congestedFreeRes = await verifyCandidatesLazy(catalog, 'AIzaCongestedFreeKey');
+    expect(congestedFreeRes.verified).toBe(true);
+    expect(congestedFreeRes.models.map((m) => m.id)).toEqual([
+      'gemini-3.5-flash-lite',
+      'gemini-3-flash-preview',
+    ]);
 
     // Paid key confirms #1 gemini-4-carbon first, then verifies remaining candidates in parallel.
     const probedPaidIds: string[] = [];
@@ -1128,7 +1160,6 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     const zeroQuotaChat = await sendGeminiChat({
       apiKey: 'AIzaZeroQuotaLabelKey',
       model: 'gemini-omni-1.1-flash',
-      pinnedModel: true,
       messages: [{ id: 'u_zq', role: 'user', content: 'Hi', timestamp: 1000 }],
       stream: false,
     });
@@ -1138,19 +1169,10 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(getCachedAvailableModels().map((m) => m.id)).toEqual(['gemini-3.5-flash-lite']);
   });
 
-  it('prioritizes a manually pinned model first with medium Gen-4 thinking, skips per-model 403 mid-chain, and fails on explicit API_KEY_INVALID', async () => {
+  it('uses low Gen-4 thinking automatically, skips per-model 403 mid-chain, and fails on explicit API_KEY_INVALID', async () => {
     localStorage.setItem(
       STORAGE_KEYS.LIVE_MODELS,
       JSON.stringify([
-        {
-          id: 'gemini-3.5-flash-lite',
-          name: 'Gemini 3.5 Flash Lite',
-          description: 'Auto default',
-          badge: 'Newest',
-          maxTokens: 1_048_576,
-          recommendedFor: 'Fast',
-          probed: true,
-        },
         {
           id: 'gemini-4-argon-restricted',
           name: 'Gemini 4 Argon Restricted',
@@ -1159,6 +1181,15 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
           maxTokens: 1_048_576,
           recommendedFor: 'General',
           probed: false,
+        },
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Auto default',
+          badge: 'Newest',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+          probed: true,
         },
         {
           id: 'gemini-4-neon',
@@ -1209,12 +1240,10 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     const res = await sendGeminiChat({
       apiKey: 'AIzaPaidRestrictedMidChainKey',
       model: 'gemini-4-argon-restricted',
-      pinnedModel: true,
       messages: [{ id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 }],
       stream: false,
     });
 
-    // Manually pinned model is tried FIRST even though gemini-3.5-flash-lite is #1 in LIVE_MODELS
     expect(triedUrls[0]).toContain('gemini-4-argon-restricted');
     expect(res.modelUsed).toBe('gemini-4-neon');
     expect(res.text).toBe('Answered by Gemini 4 Neon');
@@ -1224,13 +1253,13 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       'gemini-4-neon',
     ]);
 
-    // Pinned Gen-4 chat uses thinkingLevel: 'medium' and honest standby context
+    // Automatic Gen-4 chat uses fast thinkingLevel: 'low' and honest standby context
     const neonCall = fetchMock.mock.calls.find(([u]) => String(u).includes('gemini-4-neon')) as [
       string,
       RequestInit,
     ];
     const parsedBody = JSON.parse(String(neonCall[1].body || '{}'));
-    expect(parsedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'medium' });
+    expect(parsedBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
     expect(String(parsedBody.systemInstruction?.parts?.[0]?.text || '')).toContain(
       'standby catalog'
     );

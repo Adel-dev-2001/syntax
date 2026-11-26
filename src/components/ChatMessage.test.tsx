@@ -133,41 +133,4 @@ describe('ChatMessage security and error UI', () => {
 
     expect(screen.getByText('Gemini 4 Hydrogen')).toBeInTheDocument();
   });
-
-  it('renders a clear fallback reason pill when another model answered after overload or quota failover', () => {
-    render(
-      <ChatMessage
-        message={{
-          id: 'a_fallback_badge',
-          role: 'assistant',
-          content: 'Answered by fallback.',
-          model: 'gemini-3.5-flash-lite',
-          switchedFrom: 'gemini-3.8-flash',
-          switchedReason: 'overload',
-          timestamp: 1003,
-        }}
-        availableModels={[
-          {
-            id: 'gemini-3.5-flash-lite',
-            name: 'Gemini 3.5 Flash Lite',
-            badge: 'Lite',
-            description: 'Fast model',
-            maxTokens: 1_048_576,
-            recommendedFor: 'Fast queries',
-          },
-          {
-            id: 'gemini-3.8-flash',
-            name: 'Gemini 3.8 Flash',
-            badge: 'Newest',
-            description: 'Flash model',
-            maxTokens: 1_048_576,
-            recommendedFor: 'General',
-          },
-        ]}
-      />
-    );
-
-    expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
-    expect(screen.getByText('Fallback · Gemini 3.8 Flash busy')).toBeInTheDocument();
-  });
 });

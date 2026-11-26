@@ -170,45 +170,10 @@ function isLikelyPaidTier(id: string): boolean {
   return segments.includes('carbon') || segments.includes('argon') || segments.includes('neon');
 }
 
-function isFastStableFlash(id: string): boolean {
-  const tier = detectModelTier(id);
-  if (tier !== 'flash') return false;
-  const parsed = parseModelVersion(id);
-  return parsed !== null && (parsed.major < 3 || (parsed.major === 3 && parsed.minor === 0));
-}
-
 function orderFreeTierCandidates(models: GeminiModelInfo[]): GeminiModelInfo[] {
-  const lite: GeminiModelInfo[] = [];
-  const fastFlash: GeminiModelInfo[] = [];
-  const reasoningFree: GeminiModelInfo[] = [];
-
-  for (const m of models) {
-    if (isLikelyPaidTier(m.id)) {
-      continue;
-    }
-    if (detectModelTier(m.id) === 'flash-lite') {
-      lite.push(m);
-    } else if (isFastStableFlash(m.id)) {
-      fastFlash.push(m);
-    } else {
-      reasoningFree.push(m);
-    }
-  }
-
-  // Place top Flash-Lite and fast Flash first for sub-second Auto verification, then include
-  // flagship free reasoning models (e.g. Gemini 4 Hydrogen, 3.8/3.7/3.6/3.5 Flash) right behind
-  // so they stay inside the curated lineup and manual model picker without paid-tier clutter.
-  const primaryLite = lite.slice(0, 1);
-  const secondaryLite = lite.slice(1);
-  const primaryFastFlash = fastFlash.slice(0, 1);
-  const secondaryFastFlash = fastFlash.slice(1);
-  const freeOrdered = [
-    ...primaryLite,
-    ...primaryFastFlash,
-    ...reasoningFree,
-    ...secondaryLite,
-    ...secondaryFastFlash,
-  ];
+  // Exclude paid-only tiers while preserving canonical highest-to-lowest version priority
+  // (e.g., 4 Hydrogen -> 3.8/3.7/3.6/3.5 Flash -> 3.5 Flash Lite -> 3 Flash Preview).
+  const freeOrdered = models.filter((m) => !isLikelyPaidTier(m.id));
   return freeOrdered.length > 0 ? freeOrdered : models;
 }
 

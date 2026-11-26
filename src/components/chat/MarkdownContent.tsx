@@ -123,7 +123,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
   const renderInlineMarkdown = (text: string) => {
     const lines = text.split('\n');
     return lines.map((line, idx) => {
-      // Markdown Images: ![alt](url) — data URIs render directly; remote HTTP(S) waits for click
+      // Markdown Images: ![alt](url) - data URIs render directly; remote HTTP(S) waits for click
       const imgMatch = line.trim().match(/^!\[(.*?)\]\((.*?)\)$/);
       if (imgMatch) {
         const alt = imgMatch[1];

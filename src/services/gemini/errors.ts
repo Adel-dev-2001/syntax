@@ -44,7 +44,7 @@ export function isQuotaErrorMessage(message: string): boolean {
 }
 
 /**
- * Detects Google 429 responses indicating `limit: 0` — meaning the model has no quota
+ * Detects Google 429 responses indicating `limit: 0`, meaning the model has no quota
  * allocated on the active API key's billing tier (e.g., paid-only model on a free-tier key).
  */
 export function isZeroQuotaMessage(payload?: GoogleErrorPayload): boolean {

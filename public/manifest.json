@@ -4,7 +4,7 @@
   "start_url": "./",
   "lang": "en",
   "short_name": "Syntax",
-  "name": "Syntax – AI Chat & Developer Workspace for Gemini",
+  "name": "Syntax - AI Chat & Developer Workspace for Gemini",
   "description": "Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser.",
   "icons": [
     {

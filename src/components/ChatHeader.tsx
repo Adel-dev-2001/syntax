@@ -94,7 +94,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             type="button"
             onClick={onOpenSettings}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer group"
-            title="Powered by Google Gemini — API key not configured. Click to configure in Settings"
+            title="Powered by Google Gemini - API key not configured. Click to configure in Settings"
           >
             <span className="w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-500 group-hover:scale-110 transition-transform" />
             <span>Not Active</span>
@@ -137,7 +137,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             type="button"
             onClick={onOpenSettings}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 border border-zinc-200/70 dark:border-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 shadow-sm transition-colors cursor-pointer"
-            title={`Powered by Google Gemini — Active model: ${activeModel?.name || modelOptions[0].name}`}
+            title={`Powered by Google Gemini - Active model: ${activeModel?.name || modelOptions[0].name}`}
           >
             <span
               className={`w-2 h-2 rounded-full ${

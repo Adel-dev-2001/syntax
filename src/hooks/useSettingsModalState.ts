@@ -99,11 +99,12 @@ export function useSettingsModalState({
         savedPreferred && (!listHasVerified || currentList.some((m) => m.id === savedPreferred))
           ? savedPreferred
           : '';
+      // Keep the real active selectedModel (including active fallback) instead of masking it
+      // behind preferredModelId when Settings opens.
       const targetModel =
-        preferredModelId ||
-        (settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
+        settings.selectedModel && currentList.some((m) => m.id === settings.selectedModel)
           ? settings.selectedModel
-          : getPreferredActiveModel(currentList));
+          : preferredModelId || getPreferredActiveModel(currentList);
 
       setFormData({
         ...settings,
@@ -120,10 +121,12 @@ export function useSettingsModalState({
     }
 
     if (settings.selectedModel) {
+      const nextPreferred = settings.preferredModelId?.trim() || '';
       setFormData((prev) =>
-        prev.selectedModel === settings.selectedModel
+        prev.selectedModel === settings.selectedModel &&
+        (prev.preferredModelId?.trim() || '') === nextPreferred
           ? prev
-          : { ...prev, selectedModel: settings.selectedModel }
+          : { ...prev, selectedModel: settings.selectedModel, preferredModelId: nextPreferred }
       );
     }
   }, [settings, isOpen, availableModels, setFormData, setEditingMemoryId]);

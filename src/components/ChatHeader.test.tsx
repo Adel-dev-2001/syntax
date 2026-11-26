@@ -70,4 +70,43 @@ describe('ChatHeader model status pill', () => {
     expect(screen.getByText('Offline')).toBeInTheDocument();
     expect(screen.queryByText('Gemini 2.5 Flash')).not.toBeInTheDocument();
   });
+
+  it('shows Fallback pill when preferred manual model fell back to a standby model', () => {
+    render(
+      <ChatHeader
+        currentModel="gemini-3.5-flash-lite"
+        preferredModelId="gemini-3.8-flash"
+        sidebarOpen={false}
+        onToggleSidebar={() => {}}
+        theme="light"
+        onToggleTheme={() => {}}
+        isApiConfigured={true}
+        isSyncingModels={false}
+        availableModels={[
+          {
+            id: 'gemini-3.5-flash-lite',
+            name: 'Gemini 3.5 Flash Lite',
+            badge: 'Lite',
+            description: 'Standby model',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Fast queries',
+            unverified: false,
+          },
+          {
+            id: 'gemini-3.8-flash',
+            name: 'Gemini 3.8 Flash',
+            badge: 'Newest',
+            description: 'Preferred model',
+            maxTokens: 1_048_576,
+            recommendedFor: 'General',
+            unverified: false,
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+    expect(screen.getByText('Fallback')).toBeInTheDocument();
+    expect(screen.getByTitle(/Gemini 3\.8 Flash is temporarily unavailable/i)).toBeInTheDocument();
+  });
 });

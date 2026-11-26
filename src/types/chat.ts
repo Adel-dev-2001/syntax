@@ -10,12 +10,16 @@ export type GeminiErrorKind =
 
 export type Role = 'user' | 'assistant' | 'system';
 
+export type ModelSwitchReason = 'quota' | 'overload' | 'deprecated' | 'recovered';
+
 export interface ChatMessage {
   id: string;
   role: Role;
   content: string;
   timestamp: number;
   model?: string;
+  switchedFrom?: string;
+  switchedReason?: ModelSwitchReason;
   latencyMs?: number;
   tokensEstimated?: number;
   images?: string[];

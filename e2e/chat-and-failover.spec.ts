@@ -183,6 +183,11 @@ test.describe('Theme, onboarding, key auth, streaming, error retry, and failover
 
     await expect(page.getByText('Answered smoothly by Flash-Lite backup.')).toBeVisible();
     await expect(page.getByRole('button', { name: /Gemini 2\.5 Flash-Lite/i })).toBeVisible();
-    await expect(page.getByText('Rate limit failover')).toHaveCount(0);
+    await expect(page.getByText('Gemini 2.5 Flash rate limit reached')).toBeVisible();
+    await expect(page.getByText('Fallback · Gemini 2.5 Flash rate-limited')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByText('Fallback active')).toBeVisible();
+    await expect(page.getByText(/temporarily rate-limited \(quota\)/i)).toBeVisible();
   });
 });

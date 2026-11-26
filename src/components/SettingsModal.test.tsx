@@ -515,4 +515,58 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
       testSpy.mockRestore();
     }
   });
+
+  it('shows active fallback model and overload explanation in Settings when preferred model fell back', () => {
+    const overloadSpy = vi
+      .spyOn(geminiApi, 'isModelOverloaded')
+      .mockImplementation((id) => id === 'gemini-3.8-flash');
+
+    try {
+      render(
+        <SettingsModal
+          isOpen={true}
+          onClose={() => {}}
+          onSave={() => {}}
+          onClearConversations={() => {}}
+          settings={{
+            ...DEFAULT_SETTINGS,
+            apiKey: 'AIzaFallbackSettingsKey',
+            preferredModelId: 'gemini-3.8-flash',
+            selectedModel: 'gemini-3.5-flash-lite',
+          }}
+          availableModels={[
+            {
+              id: 'gemini-3.5-flash-lite',
+              name: 'Gemini 3.5 Flash Lite',
+              badge: 'Lite',
+              description: 'Fast default',
+              maxTokens: 1_048_576,
+              recommendedFor: 'Fast responses',
+              unverified: false,
+            },
+            {
+              id: 'gemini-3.8-flash',
+              name: 'Gemini 3.8 Flash',
+              badge: 'Newest',
+              description: 'Preferred model',
+              maxTokens: 1_048_576,
+              recommendedFor: 'General',
+              unverified: false,
+            },
+          ]}
+        />
+      );
+
+      expect(screen.getByText('Fallback active')).toBeInTheDocument();
+      expect(screen.getByText('Fallback')).toBeInTheDocument();
+      expect(screen.getByText('gemini-3.5-flash-lite - 1 standby ready')).toBeInTheDocument();
+      expect(
+        screen.getByText(/temporarily busy on Google servers \(high demand\)/i)
+      ).toBeInTheDocument();
+      const select = screen.getByLabelText(/Model preference/i) as HTMLSelectElement;
+      expect(select.value).toBe('gemini-3.8-flash');
+    } finally {
+      overloadSpy.mockRestore();
+    }
+  });
 });

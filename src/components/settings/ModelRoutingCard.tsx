@@ -1,6 +1,11 @@
 import React from 'react';
 import { AlertCircle, ChevronDown, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
-import { getPreferredActiveModel } from '../../services/geminiApi';
+import {
+  getPreferredActiveModel,
+  hasQuotaHitToday,
+  isModelInCooldown,
+  isModelOverloaded,
+} from '../../services/geminiApi';
 import { AppSettings, GeminiModelInfo, ModelSyncError } from '../../types/chat';
 
 interface ModelRoutingCardProps {
@@ -75,11 +80,27 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
 
   const autoDefaultId = modelList.length > 0 ? getPreferredActiveModel(modelList) : '';
   const autoDefaultModel = modelList.find((m) => m.id === autoDefaultId) || modelList[0];
+  const primaryAutoModel = modelList.find((m) => !m.unverified) || modelList[0];
+  const preferredObj = isManualMode ? modelList.find((m) => m.id === preferredModelId) : undefined;
   const activeObj =
-    (isManualMode
-      ? modelList.find((m) => m.id === preferredModelId)
-      : modelList.find((m) => m.id === formData.selectedModel)) || autoDefaultModel;
+    modelList.find((m) => m.id === formData.selectedModel) || preferredObj || autoDefaultModel;
   const isUnverified = Boolean(activeObj?.unverified);
+  const targetModelObj = isManualMode ? preferredObj : primaryAutoModel;
+  const isFallbackActive = Boolean(
+    !isUnverified &&
+    targetModelObj &&
+    activeObj &&
+    activeObj.id !== targetModelObj.id &&
+    (isManualMode || isModelInCooldown(targetModelObj.id) || hasQuotaHitToday(targetModelObj.id))
+  );
+  const fallbackReasonText =
+    isFallbackActive && targetModelObj
+      ? isModelOverloaded(targetModelObj.id)
+        ? 'temporarily busy on Google servers (high demand)'
+        : hasQuotaHitToday(targetModelObj.id) || isModelInCooldown(targetModelObj.id)
+          ? 'temporarily rate-limited (quota)'
+          : 'temporarily unavailable'
+      : '';
 
   return (
     <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
@@ -93,8 +114,14 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
           </span>
         </div>
         {showModelStatus && (
-          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 whitespace-nowrap flex-shrink-0">
-            {isManualMode ? 'Manual' : 'Auto'}
+          <span
+            className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap flex-shrink-0 ${
+              isFallbackActive
+                ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20'
+                : 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20'
+            }`}
+          >
+            {isFallbackActive ? 'Fallback active' : isManualMode ? 'Manual' : 'Auto'}
           </span>
         )}
       </div>
@@ -163,13 +190,13 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
           <div className="space-y-2.5">
             <div
               className={`p-3 rounded-xl bg-white dark:bg-[#121216] border flex items-center justify-between gap-2 shadow-sm ${
-                isUnverified ? 'border-amber-500/30' : 'border-emerald-500/30'
+                isUnverified || isFallbackActive ? 'border-amber-500/30' : 'border-emerald-500/30'
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
                   className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                    isUnverified
+                    isUnverified || isFallbackActive
                       ? 'bg-amber-500/10 text-amber-500'
                       : 'bg-emerald-500/10 text-emerald-500'
                   }`}
@@ -181,7 +208,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                     <span className="truncate">{activeObj.name}</span>
                     <span
                       className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                        isUnverified ? 'bg-amber-500' : 'bg-emerald-500'
+                        isUnverified || isFallbackActive ? 'bg-amber-500' : 'bg-emerald-500'
                       }`}
                     />
                   </div>
@@ -193,14 +220,25 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
               </div>
               <span
                 className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border flex-shrink-0 ${
-                  isUnverified
+                  isUnverified || isFallbackActive
                     ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                     : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                 }`}
               >
-                {isUnverified ? 'Unverified' : 'Verified'}
+                {isUnverified ? 'Unverified' : isFallbackActive ? 'Fallback' : 'Verified'}
               </span>
             </div>
+
+            {isFallbackActive && targetModelObj && (
+              <div className="p-2.5 rounded-xl bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/20 flex items-start gap-2">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                  <strong>{targetModelObj.name}</strong> is {fallbackReasonText}. Syntax
+                  automatically switched to <strong>{activeObj.name}</strong> and will retry{' '}
+                  {targetModelObj.name} once available.
+                </p>
+              </div>
+            )}
 
             {!isUnverified && onSelectPreferredModel && (modelList.length > 1 || isManualMode) && (
               <div className="space-y-1">
@@ -219,7 +257,8 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                     className="w-full appearance-none bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 rounded-xl pl-3 pr-8 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-sm cursor-pointer"
                   >
                     <option value="">
-                      Auto (Recommended - {autoDefaultModel?.name || activeObj.name})
+                      Auto (Recommended -{' '}
+                      {primaryAutoModel?.name || autoDefaultModel?.name || activeObj.name})
                     </option>
                     {modelList.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -242,8 +281,8 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
 
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
             {isManualMode
-              ? 'Syntax tries your chosen model first during chat and falls back silently to standby models if Google servers are temporarily busy or rate-limited.'
-              : 'Auto selects the fastest responsive model on your key (high-quota models on free keys and flagship models on paid keys) with silent background failover.'}
+              ? 'Syntax tries your chosen model first during chat and automatically switches to a standby model with a clear notification if Google servers are temporarily busy or rate-limited.'
+              : 'Auto selects the fastest responsive model on your key (high-quota models on free keys and flagship models on paid keys) and notifies you if automatic failover occurs.'}
           </p>
         </>
       )}

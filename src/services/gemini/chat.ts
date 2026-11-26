@@ -300,7 +300,7 @@ export async function sendGeminiChat({
       switchedReason: switched
         ? recoveredHigherModel
           ? 'recovered'
-          : lastSwitchReason || 'quota'
+          : lastSwitchReason || 'overload'
         : undefined,
       isSafetyBlocked: finishReason === 'SAFETY',
     };

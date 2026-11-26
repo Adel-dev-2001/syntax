@@ -1,10 +1,11 @@
-import { MutableRefObject, SetStateAction, useCallback } from 'react';
-import { GeminiChatResponse } from '../../services/geminiApi';
+import { Dispatch, MutableRefObject, SetStateAction, useCallback } from 'react';
+import { GeminiChatResponse, getCachedAvailableModels } from '../../services/geminiApi';
 import { AppSettings, GeminiModelInfo } from '../../types/chat';
 import { AddToastFn } from '../useToasts';
 
 interface UseChatNotificationsParams {
   availableModelsRef: MutableRefObject<GeminiModelInfo[]>;
+  setAvailableModels?: Dispatch<SetStateAction<GeminiModelInfo[]>>;
   settingsRef: MutableRefObject<AppSettings>;
   setAndPersistSettings: (action: SetStateAction<AppSettings>) => void;
   addToast: AddToastFn;
@@ -26,6 +27,7 @@ function resolveModelLabel(modelId: string, models: GeminiModelInfo[]): string {
  */
 export function useChatNotifications({
   availableModelsRef,
+  setAvailableModels,
   settingsRef,
   setAndPersistSettings,
   addToast,
@@ -95,6 +97,13 @@ export function useChatNotifications({
         );
       }
 
+      if (response.switchedReason === 'deprecated' && setAvailableModels) {
+        const refreshed = getCachedAvailableModels();
+        if (refreshed.length > 0) {
+          setAvailableModels(refreshed);
+        }
+      }
+
       const shouldClearUnavailablePreference = Boolean(
         response.switchedReason === 'deprecated' &&
         preferredId &&
@@ -113,6 +122,6 @@ export function useChatNotifications({
         }));
       }
     },
-    [addToast, availableModelsRef, setAndPersistSettings, settingsRef]
+    [addToast, availableModelsRef, setAndPersistSettings, setAvailableModels, settingsRef]
   );
 }

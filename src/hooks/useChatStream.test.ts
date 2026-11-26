@@ -114,6 +114,7 @@ describe('useChatNotifications failover alerts and preference syncing', () => {
     };
     const settingsRef = { current: currentSettings };
     const availableModelsRef = { current: sampleModels };
+    const setAvailableModels = vi.fn();
     const addToast = vi.fn();
     const setAndPersistSettings = vi.fn((action) => {
       currentSettings = typeof action === 'function' ? action(currentSettings) : action;
@@ -123,6 +124,7 @@ describe('useChatNotifications failover alerts and preference syncing', () => {
     const { result } = renderHook(() =>
       useChatNotifications({
         availableModelsRef,
+        setAvailableModels,
         settingsRef,
         setAndPersistSettings,
         addToast,
@@ -145,6 +147,7 @@ describe('useChatNotifications failover alerts and preference syncing', () => {
       'Gemini 3.8 Flash unavailable on this key',
       expect.stringContaining('Answered with Gemini 3.5 Flash Lite instead.')
     );
+    expect(setAvailableModels).toHaveBeenCalledTimes(1);
     expect(currentSettings.selectedModel).toBe('gemini-3.5-flash-lite');
     expect(currentSettings.preferredModelId).toBe('');
   });

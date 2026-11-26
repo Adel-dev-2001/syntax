@@ -35,12 +35,13 @@ export interface SendGeminiChatParams {
   onToken?: (accumulatedText: string, activeModelId: string) => void;
 }
 
-function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): void {
+function applyQuotaAction(modelId: string, payload?: GoogleErrorPayload): 'quota' | 'deprecated' {
   if (isZeroQuotaMessage(payload)) {
     pruneUnavailableCachedModel(modelId);
-  } else {
-    recordModelCooldown(modelId, Date.now(), { isDaily: isDailyQuotaErrorMessage(payload) });
+    return 'deprecated';
   }
+  recordModelCooldown(modelId, Date.now(), { isDaily: isDailyQuotaErrorMessage(payload) });
+  return 'quota';
 }
 
 function handleFailoverError(
@@ -57,8 +58,7 @@ function handleFailoverError(
     return 'deprecated';
   }
   if (status === 429 || err.kind === 'quota' || isQuotaErrorMessage(detail)) {
-    applyQuotaAction(activeModel, payload);
-    return 'quota';
+    return applyQuotaAction(activeModel, payload);
   }
   if (status === 503) {
     recordModelCooldown(activeModel, Date.now(), { isOverload: true });

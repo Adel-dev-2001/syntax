@@ -281,8 +281,8 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
 
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
             {isManualMode
-              ? 'Syntax tries your chosen model first during chat and automatically switches to a standby model with a clear notification if Google servers are temporarily busy or rate-limited.'
-              : 'Auto selects the fastest responsive model on your key (high-quota models on free keys and flagship models on paid keys) and notifies you if automatic failover occurs.'}
+              ? 'Syntax tries your chosen model first during chat and automatically switches to a verified standby model with a clear notification if Google servers get busy or rate-limited.'
+              : 'Auto selects the fastest verified model on your key. Only models confirmed responsive right now appear in Model preference.'}
           </p>
         </>
       )}

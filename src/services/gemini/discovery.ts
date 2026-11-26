@@ -3,6 +3,7 @@ import { geminiFetch } from './client';
 import {
   MAX_MODEL_LIST_PAGES,
   REQUEST_TIMEOUT_MS,
+  SAME_DAY_FAST_RETEST_MS,
   SEED_MODELS,
   SYNC_FRESH_SHORT_CIRCUIT_MS,
   VERIFIED_CACHE_TTL_MS,
@@ -179,28 +180,32 @@ async function runFetchLiveAvailableModels(
 
   const catalog = await listRemoteModels(trimmedKey);
   const ranked = rankModels(catalog.models || []);
-  if (ranked.length === 0) {
-    return { models: SEED_MODELS, unverified: true };
-  }
+  if (ranked.length === 0) return { models: SEED_MODELS, unverified: true };
 
   const signature = fingerprint
-    ? `v10:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v11:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
+  const cacheAgeMs =
+    cached && typeof cached.meta.verifiedAt === 'number'
+      ? Date.now() - cached.meta.verifiedAt
+      : Infinity;
 
   if (
     !forceRefresh &&
     signature &&
-    cached &&
-    cached.meta.sig === signature &&
-    typeof cached.meta.verifiedAt === 'number' &&
-    Date.now() - cached.meta.verifiedAt < VERIFIED_CACHE_TTL_MS
+    cached?.meta.sig === signature &&
+    cacheAgeMs < VERIFIED_CACHE_TTL_MS
   ) {
     return { models: cached.models, unverified: false };
   }
 
-  // On manual Test key for an already-verified same-day key, ping a single non-daily-limited
-  // model instead of re-probing the whole catalog and burning free-tier RPD across every model.
-  if (forceRefresh && signature && cached && cached.meta.sig === signature) {
+  // Rapid repeat Test key clicks within 10 minutes ping 1 model; older clicks run a fresh scan.
+  if (
+    forceRefresh &&
+    signature &&
+    cached?.meta.sig === signature &&
+    cacheAgeMs < SAME_DAY_FAST_RETEST_MS
+  ) {
     const probeTarget =
       cached.models.find((m) => !m.unverified && !hasDailyQuotaHitToday(m.id)) || cached.models[0];
     const singleOutcome = await probeSingleCandidate(probeTarget, trimmedKey);
@@ -299,12 +304,7 @@ export async function syncLiveModelsWithGoogle(
 
 export async function testGeminiConnection(apiKey: string): Promise<GeminiConnectionResult> {
   const trimmedKey = apiKey.trim();
-  if (!trimmedKey) {
-    return {
-      success: false,
-      message: 'Enter a Google Gemini API key first.',
-    };
-  }
+  if (!trimmedKey) return { success: false, message: 'Enter a Google Gemini API key first.' };
 
   try {
     const result = await fetchLiveAvailableModels(trimmedKey, true);

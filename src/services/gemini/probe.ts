@@ -2,10 +2,9 @@ import { GeminiModelInfo } from '../../types/chat';
 import { geminiFetch } from './client';
 import {
   PROBE_BATCH_DELAY_MS,
-  PROBE_CONCURRENCY,
+  PROBE_PARALLEL_BATCH_SIZE,
   PROBE_TIMEOUT_MS,
   SEED_MODELS,
-  VERIFICATION_LIVE_TARGET,
   VERIFICATION_MAX_PROBES,
   VERIFICATION_TARGET_COUNT,
 } from './config';
@@ -20,7 +19,12 @@ import {
   isQuotaErrorMessage,
   isZeroQuotaMessage,
 } from './errors';
-import { applyVerifiedFirstBadge, detectModelTier, parseModelVersion } from './modelCatalog';
+import {
+  applyVerifiedFirstBadge,
+  detectModelTier,
+  isLatestAliasId,
+  parseModelVersion,
+} from './modelCatalog';
 import { GoogleErrorPayload, ProbeStatus } from './types';
 
 export interface CandidateProbeOutcome {
@@ -212,92 +216,100 @@ export async function verifyCandidatesLazy(
   candidates: GeminiModelInfo[],
   apiKey: string
 ): Promise<LazyVerificationResult> {
-  let probeQueue = candidates.slice(0, VERIFICATION_MAX_PROBES);
-  const rankedOutcomes: CandidateProbeOutcome[] = [];
-  const okIds = new Set<string>();
-  let confirmedCount = 0;
-  let probedCount = 0;
-  let pivotedForFreeTier = false;
-  let previousWasFastSkip = false;
-
-  for (let i = 0; i < probeQueue.length;) {
-    if (okIds.size >= VERIFICATION_LIVE_TARGET) {
-      break;
-    }
-
-    if (i > 0 && !previousWasFastSkip) {
-      await sleep(PROBE_BATCH_DELAY_MS);
-    }
-
-    const batch = probeQueue.slice(i, i + PROBE_CONCURRENCY);
-    i += batch.length;
-    probedCount = i;
-    const outcomes = await Promise.all(
-      batch.map((candidate) => probeSingleCandidate(candidate, apiKey))
-    );
-    previousWasFastSkip = outcomes.every((o) => o.status === 'zero_quota' || o.status === 'dead');
-
-    for (const outcome of outcomes) {
-      rankedOutcomes.push(outcome);
-      if (outcome.status === 'ok') {
-        okIds.add(outcome.model.id);
-        confirmedCount += 1;
-      } else if (outcome.status === 'rate_limited') {
-        confirmedCount += 1;
-      } else if (!pivotedForFreeTier && outcome.status === 'zero_quota') {
-        // Free-tier key confirmed via limit: 0: pivot remaining queue immediately to fast
-        // high-quota free models while keeping paid keys in canonical flagship order on 503.
-        pivotedForFreeTier = true;
-        const alreadyProbed = probeQueue.slice(0, probedCount);
-        const remainingOrdered = orderFreeTierCandidates(probeQueue.slice(probedCount));
-        probeQueue = [...alreadyProbed, ...remainingOrdered];
-      }
-    }
-  }
-
-  if (confirmedCount === 0) {
-    // Nothing verified cleanly (e.g., all 503 or network failure): surface seed list flagged unverified.
+  const initialQueue = candidates.slice(0, VERIFICATION_MAX_PROBES);
+  if (initialQueue.length === 0) {
     return {
       verified: false,
       models: SEED_MODELS.map((m) => ({ ...m, unverified: true })),
     };
   }
 
-  const usableModels: GeminiModelInfo[] = [];
-  const unknownModels: GeminiModelInfo[] = [];
+  const rankedOutcomes: CandidateProbeOutcome[] = [];
+  const okIds = new Set<string>();
 
-  for (const outcome of rankedOutcomes) {
-    if (outcome.status === 'zero_quota') {
-      continue;
-    } else if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
-      usableModels.push({ ...outcome.model, unverified: false, probed: true });
-    } else if (outcome.status === 'overloaded') {
-      recordModelCooldown(outcome.model.id, Date.now(), { isOverload: true });
-      usableModels.push({ ...outcome.model, unverified: false, probed: true });
-    } else if (outcome.status === 'unknown') {
-      unknownModels.push({ ...outcome.model, unverified: true, probed: false });
+  // Step 1: Probe the #1 flagship candidate alone first to fast-fail invalid keys / region blocks
+  // and detect Free Tier (limit: 0) vs Paid Tier before fanning out in parallel.
+  const firstOutcome = await probeSingleCandidate(initialQueue[0], apiKey);
+  rankedOutcomes.push(firstOutcome);
+  if (firstOutcome.status === 'ok') {
+    okIds.add(firstOutcome.model.id);
+  }
+
+  const pivotedForFreeTier = firstOutcome.status === 'zero_quota';
+  const remainingBase = pivotedForFreeTier
+    ? orderFreeTierCandidates(initialQueue.slice(1))
+    : initialQueue.slice(1);
+  const versionedRemaining = remainingBase.filter((m) => !isLatestAliasId(m.id));
+  const latestRemaining = remainingBase.filter((m) => isLatestAliasId(m.id));
+  const probeQueue = [...versionedRemaining, ...latestRemaining];
+
+  // Step 2: Probe versioned candidates in parallel so every model shown in Model preference is
+  // genuinely confirmed 200 OK right now, without sequential 45-second stalls.
+  const primaryWavePool = versionedRemaining.length > 0 ? versionedRemaining : probeQueue;
+  const primaryWave = primaryWavePool.slice(0, PROBE_PARALLEL_BATCH_SIZE);
+
+  if (primaryWave.length > 0) {
+    const waveOutcomes = await Promise.all(
+      primaryWave.map((candidate) => probeSingleCandidate(candidate, apiKey))
+    );
+    for (const outcome of waveOutcomes) {
+      rankedOutcomes.push(outcome);
+      if (outcome.status === 'ok') {
+        okIds.add(outcome.model.id);
+      }
     }
   }
 
-  const remainingPool =
-    okIds.size > 0
-      ? [...probeQueue.slice(probedCount), ...candidates.slice(VERIFICATION_MAX_PROBES)].map(
-          (m) => ({ ...m, unverified: false, probed: false })
-        )
-      : [];
+  // Step 3: Only if zero models returned 200 OK so far, probe any remaining tail / -latest aliases.
+  if (okIds.size === 0) {
+    const probedSet = new Set(rankedOutcomes.map((o) => o.model.id));
+    const tailPool = probeQueue.filter((m) => !probedSet.has(m.id));
+    for (let i = 0; i < tailPool.length && okIds.size === 0; i += PROBE_PARALLEL_BATCH_SIZE) {
+      if (i > 0) {
+        await sleep(PROBE_BATCH_DELAY_MS);
+      }
+      const batch = tailPool.slice(i, i + PROBE_PARALLEL_BATCH_SIZE);
+      const outcomes = await Promise.all(
+        batch.map((candidate) => probeSingleCandidate(candidate, apiKey))
+      );
+      for (const outcome of outcomes) {
+        rankedOutcomes.push(outcome);
+        if (outcome.status === 'ok') {
+          okIds.add(outcome.model.id);
+        }
+      }
+    }
+  }
 
-  const standbyModels = pivotedForFreeTier
-    ? remainingPool.filter((m) => !isLikelyPaidTier(m.id))
-    : remainingPool;
+  const confirmedModels: GeminiModelInfo[] = [];
+
+  for (const outcome of rankedOutcomes) {
+    if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
+      confirmedModels.push({ ...outcome.model, unverified: false, probed: true });
+    } else if (outcome.status === 'overloaded') {
+      recordModelCooldown(outcome.model.id, Date.now(), { isOverload: true });
+    }
+  }
+
+  // Surface ONLY models confirmed accessible on this key (live 200 OK or non-zero 429 cooldown).
+  // Never clutter Model preference with untested, paid-only (limit: 0), retired (404), or
+  // currently overloaded (503 / timed-out) models.
+  if (confirmedModels.length === 0) {
+    return {
+      verified: false,
+      models: SEED_MODELS.map((m) => ({ ...m, unverified: true })),
+    };
+  }
 
   const seenIds = new Set<string>();
-  const combined = [...usableModels, ...standbyModels, ...unknownModels]
+  const combined = confirmedModels
     .filter((m) => {
       if (seenIds.has(m.id)) return false;
       seenIds.add(m.id);
       return true;
     })
     .slice(0, VERIFICATION_TARGET_COUNT);
+
   return {
     verified: true,
     models: applyVerifiedFirstBadge(combined, okIds),

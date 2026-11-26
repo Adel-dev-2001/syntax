@@ -107,6 +107,7 @@ export const App: React.FC = () => {
     settingsRef,
     setAndPersistSettings,
     availableModelsRef,
+    setAvailableModels,
     scrollContainerRef,
     addToast,
   });

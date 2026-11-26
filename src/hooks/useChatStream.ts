@@ -19,6 +19,7 @@ interface UseChatStreamParams {
   settingsRef: MutableRefObject<AppSettings>;
   setAndPersistSettings: (action: SetStateAction<AppSettings>) => void;
   availableModelsRef: MutableRefObject<GeminiModelInfo[]>;
+  setAvailableModels?: Dispatch<SetStateAction<GeminiModelInfo[]>>;
   scrollContainerRef: RefObject<HTMLDivElement>;
   addToast: AddToastFn;
 }
@@ -39,12 +40,14 @@ export function useChatStream({
   settingsRef,
   setAndPersistSettings,
   availableModelsRef,
+  setAvailableModels,
   scrollContainerRef,
   addToast,
 }: UseChatStreamParams) {
   void _sessions;
   const handleModelResponseNotifications = useChatNotifications({
     availableModelsRef,
+    setAvailableModels,
     settingsRef,
     setAndPersistSettings,
     addToast,

@@ -573,19 +573,15 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(attempts.hydrogen).toBe(1);
     expect(attempts.flash38).toBe(1);
     expect(verification.verified).toBe(true);
-    expect(verification.models.map((m) => m.id)).toEqual([
-      'gemini-4-hydrogen',
-      'gemini-3.8-flash',
-      'gemini-3.6-flash',
-    ]);
-    // Immediately activates live 200 OK gemini-3.8-flash while gemini-4-hydrogen cools down from 503
+    // Excludes both limit:0 (argon) and currently overloaded 503 (hydrogen) from the live picker,
+    // returning only models confirmed 200 OK in parallel while recording overload cooldown.
+    expect(verification.models.map((m) => m.id)).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash']);
+    expect(verification.models.every((m) => m.probed)).toBe(true);
+    expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
     expect(getPreferredActiveModel(verification.models)).toBe('gemini-3.8-flash');
-    // Once cooldown clears, restores gemini-4-hydrogen automatically
-    clearAllModelCooldowns();
-    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
   });
 
-  it('preserves a timed-out top model on cooldown when other models confirm, while staying unverified if all time out', async () => {
+  it('excludes a timed-out top model while confirming live backups, and stays unverified if all time out', async () => {
     const abortErr = new DOMException('Aborted', 'AbortError');
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('gemini-4-hydrogen')) {
@@ -621,7 +617,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     );
 
     expect(mixed.verified).toBe(true);
-    expect(mixed.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+    expect(mixed.models.map((m) => m.id)).toEqual(['gemini-3.5-flash-lite']);
+    expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
     expect(getPreferredActiveModel(mixed.models)).toBe('gemini-3.5-flash-lite');
 
     // If ALL models time out, verification must still report unverified
@@ -758,16 +755,15 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    // Initial verification stops immediately after the first live 200 OK model (1 probe total)
-    // and keeps gemini-3.8-flash as a standby failover candidate without burning its quota.
+    // Initial parallel verification confirms both live 200 OK models using low thinking.
     const initial = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
     expect(initial.unverified).toBe(false);
     expect(initial.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.8-flash']);
-    expect(probeCalls).toBe(1);
+    expect(probeCalls).toBe(2);
     expect(seenThinkingLevels['gemini-4-hydrogen']).toBe('low');
-    expect(seenThinkingLevels['gemini-3.8-flash']).toBeUndefined();
+    expect(seenThinkingLevels['gemini-3.8-flash']).toBe('low');
 
-    // Simulate top model hitting daily RPD limit; manual Test key pings ONLY #2 using low thinking.
+    // Simulate top model hitting daily RPD limit; rapid repeat Test key pings ONLY #2 (1 probe).
     recordModelCooldown('gemini-4-hydrogen', Date.now(), { isDaily: true });
     probeCalls = 0;
 
@@ -940,7 +936,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
   });
 
-  it('keeps #1 flagship on paid keys (even across 503) and pivots directly to fast Flash-Lite on free keys while keeping free reasoning models in the picker', async () => {
+  it('verifies live 200 OK models in parallel on free and paid keys while filtering out limit:0 and 503 models from Model preference', async () => {
     const catalog = [
       {
         id: 'gemini-4-carbon',
@@ -962,6 +958,22 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
         id: 'gemini-4-hydrogen',
         name: 'Gemini 4 Hydrogen',
         description: 'Free heavy',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+      {
+        id: 'gemini-3.8-flash',
+        name: 'Gemini 3.8 Flash',
+        description: 'Currently 503',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+      {
+        id: 'gemini-omni-1.1-flash',
+        name: 'Gemini Omni 1.1 Flash',
+        description: 'Hidden limit:0',
         badge: 'Stable',
         maxTokens: 1_048_576,
         recommendedFor: 'General',
@@ -991,11 +1003,17 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
         const match = /models\/([^/:]+):/.exec(url);
         const id = match?.[1] || '';
         probedFreeIds.push(id);
-        if (id === 'gemini-4-carbon') {
+        if (id === 'gemini-4-carbon' || id === 'gemini-omni-1.1-flash') {
           return new Response(JSON.stringify({ error: { message: 'Quota exceeded, limit: 0' } }), {
             status: 429,
             headers: { 'Content-Type': 'application/json' },
           });
+        }
+        if (id === 'gemini-3.8-flash') {
+          return new Response(
+            JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          );
         }
         return new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
@@ -1006,16 +1024,18 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
     const freeRes = await verifyCandidatesLazy(catalog, 'AIzaAutoFreeKey');
     expect(freeRes.verified).toBe(true);
-    // Only 2 probes: 4-carbon (limit: 0) -> jumps straight to 3.5-flash-lite (200 OK)!
-    expect(probedFreeIds).toEqual(['gemini-4-carbon', 'gemini-3.5-flash-lite']);
-    // Curated lineup excludes paid-only carbon/argon and keeps 4-hydrogen ready for manual picker.
+    // Probe #1 checks 4-carbon (limit: 0), skips 4-argon, and checks free candidates in parallel.
+    expect(probedFreeIds[0]).toBe('gemini-4-carbon');
+    expect(probedFreeIds).not.toContain('gemini-4-argon');
+    // Picker includes ONLY models that returned 200 OK live (excludes 503 3.8-flash & limit:0 omni).
     expect(freeRes.models.map((m) => m.id)).toEqual([
       'gemini-3.5-flash-lite',
       'gemini-3-flash-preview',
       'gemini-4-hydrogen',
     ]);
+    expect(freeRes.models.every((m) => m.probed)).toBe(true);
 
-    // Paid key confirms #1 gemini-4-carbon on the very first probe without pivoting.
+    // Paid key confirms #1 gemini-4-carbon first, then verifies remaining candidates in parallel.
     const probedPaidIds: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -1031,13 +1051,12 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
     const paidRes = await verifyCandidatesLazy(catalog, 'AIzaAutoPaidKey');
     expect(paidRes.verified).toBe(true);
-    expect(probedPaidIds).toEqual(['gemini-4-carbon']);
+    expect(probedPaidIds[0]).toBe('gemini-4-carbon');
     expect(paidRes.models[0].id).toBe('gemini-4-carbon');
-    expect(paidRes.models[0].probed).toBe(true);
-    expect(paidRes.models[1].probed).toBe(false);
+    expect(paidRes.models.every((m) => m.probed)).toBe(true);
 
-    // Paid key hitting transient 503 on #1 Carbon must NOT pivot down to Flash-Lite:
-    // it stays in canonical flagship order (Carbon -> Argon active) so Carbon auto-recovers.
+    // Paid key hitting transient 503 on #1 Carbon stays in canonical flagship order (Carbon excluded
+    // while overloaded -> Argon active #1) without pivoting down to Flash-Lite.
     const probedPaid503Ids: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -1060,10 +1079,63 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
     const paid503Res = await verifyCandidatesLazy(catalog, 'AIzaPaid503Key');
     expect(paid503Res.verified).toBe(true);
-    expect(probedPaid503Ids).toEqual(['gemini-4-carbon', 'gemini-4-argon']);
-    expect(paid503Res.models[0].id).toBe('gemini-4-carbon');
-    expect(paid503Res.models[1].id).toBe('gemini-4-argon');
+    expect(probedPaid503Ids[0]).toBe('gemini-4-carbon');
+    expect(paid503Res.models[0].id).toBe('gemini-4-argon');
     expect(getPreferredActiveModel(paid503Res.models)).toBe('gemini-4-argon');
+
+    // Chat encountering 429 limit:0 on a cached model reports 'deprecated' (not 'quota') and prunes it.
+    localStorage.setItem(
+      STORAGE_KEYS.LIVE_MODELS,
+      JSON.stringify([
+        {
+          id: 'gemini-omni-1.1-flash',
+          name: 'Gemini Omni 1.1 Flash',
+          description: 'Paid only',
+          badge: 'Stable',
+          maxTokens: 1_048_576,
+          recommendedFor: 'General',
+        },
+        {
+          id: 'gemini-3.5-flash-lite',
+          name: 'Gemini 3.5 Flash Lite',
+          description: 'Healthy backup',
+          badge: 'Lite',
+          maxTokens: 1_048_576,
+          recommendedFor: 'Fast',
+        },
+      ])
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('gemini-omni-1.1-flash')) {
+          return new Response(
+            JSON.stringify({ error: { code: 429, message: 'Quota exceeded, limit: 0' } }),
+            { status: 429, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              { content: { parts: [{ text: 'Answered by Lite' }] }, finishReason: 'STOP' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+
+    const zeroQuotaChat = await sendGeminiChat({
+      apiKey: 'AIzaZeroQuotaLabelKey',
+      model: 'gemini-omni-1.1-flash',
+      pinnedModel: true,
+      messages: [{ id: 'u_zq', role: 'user', content: 'Hi', timestamp: 1000 }],
+      stream: false,
+    });
+    expect(zeroQuotaChat.modelUsed).toBe('gemini-3.5-flash-lite');
+    expect(zeroQuotaChat.switchedFrom).toBe('gemini-omni-1.1-flash');
+    expect(zeroQuotaChat.switchedReason).toBe('deprecated');
+    expect(getCachedAvailableModels().map((m) => m.id)).toEqual(['gemini-3.5-flash-lite']);
   });
 
   it('prioritizes a manually pinned model first with medium Gen-4 thinking, skips per-model 403 mid-chain, and fails on explicit API_KEY_INVALID', async () => {

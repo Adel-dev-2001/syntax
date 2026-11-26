@@ -4,7 +4,7 @@ export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GEMINI_API_VERSION = 'v1beta';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const PROBE_TIMEOUT_MS = 10_000;
+export const PROBE_TIMEOUT_MS = 7_000;
 export const PROBE_BATCH_DELAY_MS = 120;
 export const CHAT_TIMEOUT_MS = 45_000;
 export const STREAM_FIRST_TOKEN_TIMEOUT_MS = 45_000;

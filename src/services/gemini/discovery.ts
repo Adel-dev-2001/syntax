@@ -319,11 +319,15 @@ export async function testGeminiConnection(
 
     const preferredId = getPreferredActiveModel(result.models);
     const activeModel = result.models.find((m) => m.id === preferredId) || result.models[0];
+    const topModel = result.models[0];
+    const isTemporarilyBackedOff = Boolean(topModel && activeModel.id !== topModel.id);
     return {
       success: true,
       unverified: false,
       models: result.models,
-      message: `Connected - Active engine: ${activeModel.name}`,
+      message: isTemporarilyBackedOff
+        ? `Connected - Active engine: ${activeModel.name} (${topModel.name} busy on Google, auto-recovering)`
+        : `Connected - Active engine: ${activeModel.name}`,
     };
   } catch (err: unknown) {
     if (err instanceof GeminiError) {

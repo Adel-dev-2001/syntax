@@ -191,10 +191,10 @@ export async function verifyCandidatesLazy(
   let confirmedCount = 0;
   let probedCount = 0;
   let reorderedForBalancedFree = false;
-
   let previousWasFastSkip = false;
+  let sawOverload = false;
 
-  for (let i = 0; i < probeQueue.length; i += PROBE_CONCURRENCY) {
+  for (let i = 0; i < probeQueue.length;) {
     if (okIds.size >= VERIFICATION_LIVE_TARGET) {
       break;
     }
@@ -203,8 +203,12 @@ export async function verifyCandidatesLazy(
       await sleep(PROBE_BATCH_DELAY_MS);
     }
 
-    const batch = probeQueue.slice(i, i + PROBE_CONCURRENCY);
-    probedCount = i + batch.length;
+    // Stay strictly sequential (1 at a time) while healthy to avoid wasting quota,
+    // and widen to 3 concurrent probes only in Latest First after hitting Google congestion.
+    const batchSize = routingMode === 'latest' && sawOverload ? 3 : PROBE_CONCURRENCY;
+    const batch = probeQueue.slice(i, i + batchSize);
+    i += batch.length;
+    probedCount = i;
     const outcomes = await Promise.all(
       batch.map((candidate) => probeSingleCandidate(candidate, apiKey))
     );
@@ -217,6 +221,8 @@ export async function verifyCandidatesLazy(
         confirmedCount += 1;
       } else if (outcome.status === 'rate_limited') {
         confirmedCount += 1;
+      } else if (outcome.status === 'overloaded') {
+        sawOverload = true;
       } else if (
         routingMode === 'balanced' &&
         !reorderedForBalancedFree &&

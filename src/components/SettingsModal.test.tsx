@@ -541,4 +541,48 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
       testSpy.mockRestore();
     }
   });
+
+  it('shows a calm auto-recovery notice in ModelRoutingCard when the top model is temporarily busy', () => {
+    render(
+      <SettingsModal
+        isOpen={true}
+        onClose={() => {}}
+        onSave={() => {}}
+        onClearConversations={() => {}}
+        settings={{
+          ...DEFAULT_SETTINGS,
+          apiKey: 'AIzaBusyTopModelKey',
+          routingMode: 'latest',
+          selectedModel: 'gemini-3.5-flash-lite',
+        }}
+        availableModels={[
+          {
+            id: 'gemini-4-hydrogen',
+            name: 'Gemini 4 Hydrogen',
+            badge: 'Stable',
+            description: 'Top model cooling down',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Reasoning',
+            unverified: false,
+          },
+          {
+            id: 'gemini-3.5-flash-lite',
+            name: 'Gemini 3.5 Flash Lite',
+            badge: 'Newest',
+            description: 'Active live backup',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Fast responses',
+            unverified: false,
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Gemini 4 Hydrogen is temporarily busy on Google right now; Syntax will automatically switch back once demand eases/i
+      )
+    ).toBeInTheDocument();
+  });
 });

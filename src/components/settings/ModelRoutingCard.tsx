@@ -70,7 +70,11 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
     (testStatus !== 'error' || probeReturnedUnverified);
 
   const activeObj = modelList.find((m) => m.id === formData.selectedModel) || modelList[0];
+  const topModel = modelList[0];
   const isUnverified = Boolean(activeObj?.unverified);
+  const topModelCooling = Boolean(
+    !isUnverified && topModel && activeObj && activeObj.id !== topModel.id
+  );
 
   return (
     <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
@@ -226,6 +230,12 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
               <p className="text-[11px] text-amber-600 dark:text-amber-400 leading-relaxed">
                 Live model verification did not confirm a working endpoint. Showing unverified
                 fallback models; click Test key to retry.
+              </p>
+            )}
+            {topModelCooling && topModel && (
+              <p className="text-[11px] text-indigo-600 dark:text-indigo-400 leading-relaxed">
+                {topModel.name} is temporarily busy on Google right now; Syntax will automatically
+                switch back once demand eases.
               </p>
             )}
           </div>

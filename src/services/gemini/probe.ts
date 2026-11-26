@@ -39,7 +39,7 @@ function sleep(ms: number): Promise<void> {
 function buildProbeRequestBody(
   modelId: string,
   useLowThinkingLevel: boolean,
-  maxOutputTokens: number = 1
+  maxOutputTokens: number = 16
 ): string {
   const parsed = parseModelVersion(modelId);
   const supportsThinkingLevel = parsed !== null && parsed.major >= 3;
@@ -48,10 +48,9 @@ function buildProbeRequestBody(
   };
 
   if (supportsThinkingLevel && useLowThinkingLevel) {
-    // Gemini 3 Flash supports 'minimal' for lowest-latency probes; Gemini 4+ rejects 'minimal'
-    // and uses 'low' as its fastest reasoning tier.
-    const level = parsed.major === 3 && detectModelTier(modelId) === 'flash' ? 'minimal' : 'low';
-    generationConfig.thinkingConfig = { thinkingLevel: level };
+    // Use 'low' uniformly across Gemini 3+ and 4+ probes because Gemini 3.7/3.8 Flash and
+    // Gemini 4+ reject 'minimal' with HTTP 400 INVALID_ARGUMENT.
+    generationConfig.thinkingConfig = { thinkingLevel: 'low' };
   }
 
   return JSON.stringify({
@@ -64,7 +63,7 @@ async function sendProbeRequest(
   modelId: string,
   apiKey: string,
   useLowThinkingLevel: boolean,
-  maxOutputTokens: number = 1
+  maxOutputTokens: number = 16
 ): Promise<Response> {
   return geminiFetch(
     `models/${encodeURIComponent(modelId)}:generateContent`,
@@ -84,15 +83,15 @@ export async function probeSingleCandidate(
 ): Promise<CandidateProbeOutcome> {
   const parsed = parseModelVersion(model.id);
   let useThinkingConfig = parsed !== null && parsed.major >= 3;
-  let probeMaxTokens = 1;
+  let probeMaxTokens = 16;
 
   try {
     let response = await sendProbeRequest(model.id, apiKey, useThinkingConfig, probeMaxTokens);
 
-    // If a model rejects thinkingConfig or 1-token cap with HTTP 400, retry once cleanly.
+    // If a model rejects thinkingConfig or low token cap with HTTP 400, retry once cleanly.
     if (response.status === 400) {
       useThinkingConfig = false;
-      probeMaxTokens = 16;
+      probeMaxTokens = 32;
       response = await sendProbeRequest(model.id, apiKey, false, probeMaxTokens);
     }
 
@@ -193,12 +192,14 @@ export async function verifyCandidatesLazy(
   let probedCount = 0;
   let reorderedForBalancedFree = false;
 
+  let previousWasFastSkip = false;
+
   for (let i = 0; i < probeQueue.length; i += PROBE_CONCURRENCY) {
     if (okIds.size >= VERIFICATION_LIVE_TARGET) {
       break;
     }
 
-    if (i > 0) {
+    if (i > 0 && !previousWasFastSkip) {
       await sleep(PROBE_BATCH_DELAY_MS);
     }
 
@@ -207,6 +208,7 @@ export async function verifyCandidatesLazy(
     const outcomes = await Promise.all(
       batch.map((candidate) => probeSingleCandidate(candidate, apiKey))
     );
+    previousWasFastSkip = outcomes.every((o) => o.status === 'zero_quota' || o.status === 'dead');
 
     for (const outcome of outcomes) {
       rankedOutcomes.push(outcome);
@@ -265,8 +267,8 @@ export async function verifyCandidatesLazy(
   const standbyModels =
     sawZeroQuota && !reorderedForBalancedFree
       ? [
-          ...remainingPool.filter((m) => detectModelTier(m.id) !== 'pro'),
-          ...remainingPool.filter((m) => detectModelTier(m.id) === 'pro'),
+          ...remainingPool.filter((m) => !isLikelyPaidTier(m.id)),
+          ...remainingPool.filter((m) => isLikelyPaidTier(m.id)),
         ]
       : remainingPool;
 

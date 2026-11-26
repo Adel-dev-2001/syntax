@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { SettingsModal } from './SettingsModal';
 import { DEFAULT_SETTINGS } from '../services/storageService';
 import { DEFAULT_REMEMBER_API_KEY, STORAGE_KEYS } from '../services/storageKeys';
+import { AppSettings } from '../types/chat';
 import * as geminiApi from '../services/geminiApi';
 
 describe('SettingsModal honesty, key persistence default, and safe reset controls', () => {
@@ -436,6 +437,106 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
       // Theme must never revert back to light after activation finishes
       expect(savedThemes.length).toBeGreaterThanOrEqual(2);
       expect(savedThemes.every((t) => t === 'dark')).toBe(true);
+    } finally {
+      testSpy.mockRestore();
+    }
+  });
+
+  it('re-verifies automatically when switching routing modes and ignores stale probe results', async () => {
+    const resolvers: Array<(res: geminiApi.GeminiConnectionResult) => void> = [];
+    const testSpy = vi.spyOn(geminiApi, 'testGeminiConnection').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
+
+    function StatefulRoutingWrapper() {
+      const [settings, setSettings] = useState<AppSettings>({
+        ...DEFAULT_SETTINGS,
+        apiKey: 'AIzaRoutingToggleKey',
+        routingMode: 'balanced',
+        selectedModel: 'gemini-3.5-flash-lite',
+      });
+      return (
+        <SettingsModal
+          isOpen={true}
+          onClose={() => {}}
+          onSave={(next) => setSettings(next)}
+          onClearConversations={() => {}}
+          settings={settings}
+          availableModels={[
+            {
+              id: 'gemini-3.5-flash-lite',
+              name: 'Gemini 3.5 Flash Lite',
+              badge: 'Newest',
+              description: 'Fast model',
+              maxTokens: 1_048_576,
+              recommendedFor: 'Fast responses',
+              unverified: false,
+            },
+          ]}
+        />
+      );
+    }
+
+    try {
+      render(<StatefulRoutingWrapper />);
+
+      // Switch to Latest First -> immediately shows checking state and invokes probe in latest mode
+      fireEvent.click(screen.getByRole('button', { name: /Latest First/i }));
+      expect(screen.getByText('Connecting to Google Gemini...')).toBeInTheDocument();
+      expect(testSpy).toHaveBeenNthCalledWith(1, 'AIzaRoutingToggleKey', 'latest');
+
+      // Rapidly switch back to Fast & Stable before the first probe resolves
+      fireEvent.click(screen.getByRole('button', { name: /Fast & Stable/i }));
+      expect(testSpy).toHaveBeenNthCalledWith(2, 'AIzaRoutingToggleKey', 'balanced');
+
+      // Resolve the newer balanced call first, then resolve the stale latest call afterward
+      resolvers[1]({
+        success: true,
+        unverified: false,
+        message: 'Connected - Active engine: Gemini 3.5 Flash Lite',
+        models: [
+          {
+            id: 'gemini-3.5-flash-lite',
+            name: 'Gemini 3.5 Flash Lite',
+            badge: 'Newest',
+            description: 'Fast model',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Fast responses',
+            unverified: false,
+          },
+        ],
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Gemini 3.5 Flash Lite')).toBeInTheDocument();
+      });
+
+      resolvers[0]({
+        success: true,
+        unverified: false,
+        message: 'Connected - Active engine: Gemini 4 Hydrogen',
+        models: [
+          {
+            id: 'gemini-4-hydrogen',
+            name: 'Gemini 4 Hydrogen',
+            badge: 'Newest',
+            description: 'Flagship free',
+            maxTokens: 1_048_576,
+            recommendedFor: 'Reasoning',
+            unverified: false,
+          },
+        ],
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Connected - Active engine: Gemini 3.5 Flash Lite')
+        ).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Gemini 4 Hydrogen')).not.toBeInTheDocument();
     } finally {
       testSpy.mockRestore();
     }

@@ -184,7 +184,7 @@ async function runFetchLiveAvailableModels(
   }
 
   const signature = fingerprint
-    ? `v8:${routingMode}:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v9:${routingMode}:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
 
   if (

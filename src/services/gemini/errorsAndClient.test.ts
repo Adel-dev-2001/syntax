@@ -368,13 +368,13 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       if (url.includes('gemini-4-hydrogen')) {
         expect(body.generationConfig?.temperature).toBeUndefined();
         if (body.generationConfig?.thinkingConfig) {
-          expect(body.generationConfig?.maxOutputTokens).toBe(1);
+          expect(body.generationConfig?.maxOutputTokens).toBe(16);
           return new Response(
             JSON.stringify({ error: { message: 'Invalid argument: thinkingConfig unsupported' } }),
             { status: 400, headers: { 'Content-Type': 'application/json' } }
           );
         }
-        expect(body.generationConfig?.maxOutputTokens).toBe(16);
+        expect(body.generationConfig?.maxOutputTokens).toBe(32);
         return new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -732,7 +732,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
   });
 
-  it('uses minimal thinking on Gemini 3 Flash probes, low on Gemini 4+, and avoids re-probing all models on same-day Test key when top model hit daily limit', async () => {
+  it('uses low thinking uniformly on Gemini 3+ and 4+ probes (avoiding 400 on 3.7/3.8 Flash) and avoids re-probing all models on same-day Test key when top model hit daily limit', async () => {
     const seenThinkingLevels: Record<string, string | undefined> = {};
     let probeCalls = 0;
 
@@ -747,8 +747,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
                 supportedGenerationMethods: ['generateContent'],
               },
               {
-                name: 'models/gemini-3.6-flash',
-                displayName: 'Gemini 3.6 Flash',
+                name: 'models/gemini-3.8-flash',
+                displayName: 'Gemini 3.8 Flash',
                 supportedGenerationMethods: ['generateContent'],
               },
             ],
@@ -759,13 +759,13 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
       probeCalls += 1;
       const body = init?.body ? JSON.parse(String(init.body)) : {};
-      expect(body.generationConfig?.maxOutputTokens).toBe(1);
+      expect(body.generationConfig?.maxOutputTokens).toBe(16);
       if (url.includes('gemini-4-hydrogen')) {
         seenThinkingLevels['gemini-4-hydrogen'] =
           body.generationConfig?.thinkingConfig?.thinkingLevel;
       }
-      if (url.includes('gemini-3.6-flash')) {
-        seenThinkingLevels['gemini-3.6-flash'] =
+      if (url.includes('gemini-3.8-flash')) {
+        seenThinkingLevels['gemini-3.8-flash'] =
           body.generationConfig?.thinkingConfig?.thinkingLevel;
       }
 
@@ -777,23 +777,23 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     vi.stubGlobal('fetch', fetchMock);
 
     // Initial verification stops immediately after the first live 200 OK model (1 probe total)
-    // and keeps gemini-3.6-flash as a standby failover candidate without burning its quota.
+    // and keeps gemini-3.8-flash as a standby failover candidate without burning its quota.
     const initial = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
     expect(initial.unverified).toBe(false);
-    expect(initial.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.6-flash']);
+    expect(initial.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.8-flash']);
     expect(probeCalls).toBe(1);
     expect(seenThinkingLevels['gemini-4-hydrogen']).toBe('low');
-    expect(seenThinkingLevels['gemini-3.6-flash']).toBeUndefined();
+    expect(seenThinkingLevels['gemini-3.8-flash']).toBeUndefined();
 
-    // Simulate top model hitting daily RPD limit; manual Test key pings ONLY #2 using minimal thinking.
+    // Simulate top model hitting daily RPD limit; manual Test key pings ONLY #2 using low thinking.
     recordModelCooldown('gemini-4-hydrogen', Date.now(), { isDaily: true });
     probeCalls = 0;
 
     const retest = await fetchLiveAvailableModels('AIzaSameDayPingKey', true);
     expect(retest.unverified).toBe(false);
     expect(probeCalls).toBe(1);
-    expect(seenThinkingLevels['gemini-3.6-flash']).toBe('minimal');
-    expect(getPreferredActiveModel(retest.models)).toBe('gemini-3.6-flash');
+    expect(seenThinkingLevels['gemini-3.8-flash']).toBe('low');
+    expect(getPreferredActiveModel(retest.models)).toBe('gemini-3.8-flash');
   });
 
   it('prunes standby limit:0 models on chat failover, handles late SSE 429 errors, and preserves daily limits when clearing temporary cooldowns', async () => {

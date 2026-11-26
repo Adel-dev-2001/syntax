@@ -8,7 +8,7 @@ import {
   testGeminiConnection,
 } from '../services/geminiApi';
 import { DEFAULT_REMEMBER_API_KEY } from '../services/storageKeys';
-import { AppSettings, GeminiModelInfo, MemoryItem } from '../types/chat';
+import { AppSettings, GeminiModelInfo, MemoryItem, ModelRoutingMode } from '../types/chat';
 import { ConfirmDialogState } from '../components/settings/DataTab';
 import { SettingsTabType } from '../components/settings/SettingsSidebarNav';
 import { AddToastFn } from './useToasts';
@@ -60,6 +60,7 @@ export function useSettingsModalState({
   const [showKeyPassword, setShowKeyPassword] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const wasOpenRef = useRef(false);
+  const testRunIdRef = useRef(0);
 
   useEffect(() => {
     if (availableModels && availableModels.length > 0) {
@@ -70,6 +71,7 @@ export function useSettingsModalState({
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
+      testRunIdRef.current += 1;
       setConfirmDialog(null);
       setActiveTab('general');
       return;
@@ -128,6 +130,7 @@ export function useSettingsModalState({
   };
 
   const handleClearKey = () => {
+    testRunIdRef.current += 1;
     clearVerifiedModelsCache();
     clearAllModelCooldowns();
     setModelList([]);
@@ -139,9 +142,10 @@ export function useSettingsModalState({
     onSave(clearedSettings);
   };
 
-  const handleTestApiKey = async () => {
+  const handleTestApiKey = async (routingModeOverride?: ModelRoutingMode) => {
     const key = formDataRef.current.apiKey.trim();
-    const activeRoutingMode = formDataRef.current.routingMode === 'latest' ? 'latest' : 'balanced';
+    const resolvedMode = routingModeOverride ?? formDataRef.current.routingMode;
+    const activeRoutingMode: ModelRoutingMode = resolvedMode === 'latest' ? 'latest' : 'balanced';
     if (!key) {
       setProbeReturnedUnverified(false);
       setTestStatus('error');
@@ -158,6 +162,7 @@ export function useSettingsModalState({
       return;
     }
 
+    const runId = ++testRunIdRef.current;
     const keyChanged = key !== settings.apiKey.trim();
     const routingChanged = activeRoutingMode !== (settings.routingMode || 'balanced');
     if (keyChanged || routingChanged) {
@@ -175,6 +180,7 @@ export function useSettingsModalState({
 
     try {
       const result = await testGeminiConnection(key, activeRoutingMode);
+      if (testRunIdRef.current !== runId) return;
 
       if (result.models && result.models.length > 0) {
         setModelList(result.models);
@@ -197,7 +203,7 @@ export function useSettingsModalState({
         setTestMessage(result.message);
         setFormData(mergedSettings);
         onSave(mergedSettings, { verifiedByTest: true });
-        if (!keyChanged) {
+        if (!keyChanged && !routingChanged) {
           onNotify?.('success', 'Connection verified', result.message);
         }
       } else {
@@ -207,11 +213,22 @@ export function useSettingsModalState({
         onNotify?.('warning', 'Connection check failed', result.message);
       }
     } catch (err: unknown) {
+      if (testRunIdRef.current !== runId) return;
       const errMsg = err instanceof Error ? err.message : 'Connection failed. Check your API key.';
       setProbeReturnedUnverified(false);
       setTestStatus('error');
       setTestMessage(errMsg);
       onNotify?.('warning', 'Connection check failed', errMsg);
+    }
+  };
+
+  const handleSelectRoutingMode = (nextMode: ModelRoutingMode) => {
+    const currentMode = formDataRef.current.routingMode === 'latest' ? 'latest' : 'balanced';
+    if (currentMode === nextMode) return;
+    setFormData((prev) => ({ ...prev, routingMode: nextMode }));
+    const key = formDataRef.current.apiKey.trim();
+    if (key && (typeof navigator === 'undefined' || navigator.onLine)) {
+      void handleTestApiKey(nextMode);
     }
   };
 
@@ -315,6 +332,7 @@ export function useSettingsModalState({
     setConfirmDialog,
     handleClearKey,
     handleTestApiKey,
+    handleSelectRoutingMode,
     handleAddMemory,
     handleStartEditMemory,
     handleSaveEditMemory,

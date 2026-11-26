@@ -4,7 +4,7 @@ export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GEMINI_API_VERSION = 'v1beta';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const PROBE_TIMEOUT_MS = 20_000;
+export const PROBE_TIMEOUT_MS = 10_000;
 export const PROBE_BATCH_DELAY_MS = 120;
 export const CHAT_TIMEOUT_MS = 45_000;
 export const STREAM_FIRST_TOKEN_TIMEOUT_MS = 45_000;
@@ -59,21 +59,21 @@ export const BLOCKED_MODEL_PHRASES = ['computer-use', 'native-audio', 'text-embe
 // Last-known-good seed data that will become stale; the live catalog takes priority.
 export const SEED_MODELS: GeminiModelInfo[] = [
   {
-    id: 'gemini-2.5-flash',
-    name: 'Gemini 2.5 Flash',
-    description: 'Gemini 2.5 Flash (1M context)',
-    badge: 'Stable',
+    id: 'gemini-3.5-flash-lite',
+    name: 'Gemini 3.5 Flash Lite',
+    description: 'Gemini 3.5 Flash Lite (1M context)',
+    badge: 'Lite',
     maxTokens: 1_048_576,
-    recommendedFor: 'General chat, coding, and reasoning',
+    recommendedFor: 'Fast responses and high-availability chat',
     unverified: true,
   },
   {
-    id: 'gemini-2.5-flash-lite',
-    name: 'Gemini 2.5 Flash-Lite',
-    description: 'Gemini 2.5 Flash-Lite (1M context)',
-    badge: 'Lite',
+    id: 'gemini-3-flash-preview',
+    name: 'Gemini 3 Flash Preview',
+    description: 'Gemini 3 Flash Preview (1M context)',
+    badge: 'Preview',
     maxTokens: 1_048_576,
-    recommendedFor: 'Fast responses and fallback capacity',
+    recommendedFor: 'General chat, coding, and reasoning',
     unverified: true,
   },
 ];

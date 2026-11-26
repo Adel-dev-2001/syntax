@@ -40,12 +40,13 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
   const isSavedKeyMatchingInput =
     trimmedSavedKey.length > 0 && trimmedInputKey === trimmedSavedKey && testStatus !== 'error';
   const isSyncingInitialModels =
-    trimmedInputKey.length > 0 &&
-    !isUntestedEditedKey &&
-    isSyncingModels &&
-    allModelsUnverified &&
-    testStatus !== 'error' &&
-    testStatus !== 'success';
+    testStatus === 'testing' ||
+    (trimmedInputKey.length > 0 &&
+      !isUntestedEditedKey &&
+      isSyncingModels &&
+      allModelsUnverified &&
+      testStatus !== 'error' &&
+      testStatus !== 'success');
   const isOfflineUnverified =
     isSavedKeyMatchingInput &&
     testStatus !== 'success' &&

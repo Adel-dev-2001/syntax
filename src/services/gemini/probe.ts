@@ -2,6 +2,7 @@ import { GeminiModelInfo } from '../../types/chat';
 import { geminiFetch } from './client';
 import {
   PROBE_BATCH_DELAY_MS,
+  PROBE_LARGE_TIMEOUT_MS,
   PROBE_PARALLEL_BATCH_SIZE,
   PROBE_TIMEOUT_MS,
   SEED_MODELS,
@@ -64,6 +65,12 @@ function buildProbeRequestBody(
   });
 }
 
+function getProbeTimeoutMs(modelId: string): number {
+  const parsed = parseModelVersion(modelId);
+  const isLargeModel = (parsed !== null && parsed.major >= 4) || detectModelTier(modelId) === 'pro';
+  return isLargeModel ? PROBE_LARGE_TIMEOUT_MS : PROBE_TIMEOUT_MS;
+}
+
 async function sendProbeRequest(
   modelId: string,
   apiKey: string,
@@ -78,7 +85,7 @@ async function sendProbeRequest(
       body: buildProbeRequestBody(modelId, useLowThinkingLevel, maxOutputTokens),
     },
     apiKey,
-    PROBE_TIMEOUT_MS
+    getProbeTimeoutMs(modelId)
   );
 }
 
@@ -164,19 +171,6 @@ export async function probeSingleCandidate(
   }
 }
 
-function isLikelyPaidTier(id: string): boolean {
-  if (detectModelTier(id) === 'pro') return true;
-  const segments = id.toLowerCase().split('-');
-  return segments.includes('carbon') || segments.includes('argon') || segments.includes('neon');
-}
-
-function orderFreeTierCandidates(models: GeminiModelInfo[]): GeminiModelInfo[] {
-  // Exclude paid-only tiers while preserving canonical highest-to-lowest version priority
-  // (e.g., 4 Hydrogen -> 3.8/3.7/3.6/3.5 Flash -> 3.5 Flash Lite -> 3 Flash Preview).
-  const freeOrdered = models.filter((m) => !isLikelyPaidTier(m.id));
-  return freeOrdered.length > 0 ? freeOrdered : models;
-}
-
 export async function verifyCandidatesLazy(
   candidates: GeminiModelInfo[],
   apiKey: string
@@ -192,24 +186,23 @@ export async function verifyCandidatesLazy(
   const rankedOutcomes: CandidateProbeOutcome[] = [];
   const okIds = new Set<string>();
 
-  // Step 1: Probe the #1 flagship candidate alone first to fast-fail invalid keys / region blocks
-  // and detect Free Tier (limit: 0) vs Paid Tier before fanning out in parallel.
+  // Step 1: Probe the #1 flagship candidate alone first to fast-fail invalid keys or region blocks
+  // in a single request before fanning out across the remaining candidates in parallel.
   const firstOutcome = await probeSingleCandidate(initialQueue[0], apiKey);
   rankedOutcomes.push(firstOutcome);
   if (firstOutcome.status === 'ok') {
     okIds.add(firstOutcome.model.id);
   }
 
-  const pivotedForFreeTier = firstOutcome.status === 'zero_quota';
-  const remainingBase = pivotedForFreeTier
-    ? orderFreeTierCandidates(initialQueue.slice(1))
-    : initialQueue.slice(1);
+  // Probe all remaining versioned candidates in canonical order without assuming free-tier status
+  // from #1 alone (e.g. if Carbon has separate access limits while Argon/Neon/Pro work).
+  const remainingBase = initialQueue.slice(1);
   const versionedRemaining = remainingBase.filter((m) => !isLatestAliasId(m.id));
   const latestRemaining = remainingBase.filter((m) => isLatestAliasId(m.id));
   const probeQueue = [...versionedRemaining, ...latestRemaining];
 
-  // Step 2: Probe versioned candidates in parallel so every model shown in Model preference is
-  // genuinely confirmed 200 OK right now, without sequential 45-second stalls.
+  // Step 2: Probe versioned candidates in parallel so live status is determined directly by
+  // Google's real responses without sequential stalls.
   const primaryWavePool = versionedRemaining.length > 0 ? versionedRemaining : probeQueue;
   const primaryWave = primaryWavePool.slice(0, PROBE_PARALLEL_BATCH_SIZE);
 
@@ -246,34 +239,56 @@ export async function verifyCandidatesLazy(
     }
   }
 
-  const confirmedModels: GeminiModelInfo[] = [];
+  const usableInOrder: GeminiModelInfo[] = [];
+  const confirmedOk: GeminiModelInfo[] = [];
+  const nonOkUsable: GeminiModelInfo[] = [];
+  let confirmedCount = 0;
 
   for (const outcome of rankedOutcomes) {
-    if (outcome.status === 'ok' || outcome.status === 'rate_limited') {
-      confirmedModels.push({ ...outcome.model, unverified: false, probed: true });
+    if (outcome.status === 'ok') {
+      const entry = { ...outcome.model, unverified: false, probed: true };
+      usableInOrder.push(entry);
+      confirmedOk.push(entry);
+      confirmedCount += 1;
+    } else if (outcome.status === 'rate_limited') {
+      const entry = { ...outcome.model, unverified: false, probed: true };
+      usableInOrder.push(entry);
+      nonOkUsable.push(entry);
+      confirmedCount += 1;
     } else if (outcome.status === 'overloaded') {
+      // Retain temporarily busy/timed-out models in canonical priority order on a short overload
+      // cooldown so getPreferredActiveModel activates a live 200 OK model now and recovers
+      // larger models automatically once demand eases instead of dropping them for 4 hours.
       recordModelCooldown(outcome.model.id, Date.now(), { isOverload: true });
+      const entry = { ...outcome.model, unverified: false, probed: true };
+      usableInOrder.push(entry);
+      nonOkUsable.push(entry);
     }
   }
 
-  // Surface ONLY models confirmed accessible on this key (live 200 OK or non-zero 429 cooldown).
-  // Never clutter Model preference with untested, paid-only (limit: 0), retired (404), or
-  // currently overloaded (503 / timed-out) models.
-  if (confirmedModels.length === 0) {
+  if (confirmedCount === 0) {
     return {
       verified: false,
       models: SEED_MODELS.map((m) => ({ ...m, unverified: true })),
     };
   }
 
+  // Always reserve slots for confirmed 200 OK models first, then fill remaining slots with
+  // rate-limited or overloaded models while preserving canonical priority order.
+  const keptIds = new Set<string>();
+  for (const m of confirmedOk) {
+    if (keptIds.size < VERIFICATION_TARGET_COUNT) keptIds.add(m.id);
+  }
+  for (const m of nonOkUsable) {
+    if (keptIds.size < VERIFICATION_TARGET_COUNT) keptIds.add(m.id);
+  }
+
   const seenIds = new Set<string>();
-  const combined = confirmedModels
-    .filter((m) => {
-      if (seenIds.has(m.id)) return false;
-      seenIds.add(m.id);
-      return true;
-    })
-    .slice(0, VERIFICATION_TARGET_COUNT);
+  const combined = usableInOrder.filter((m) => {
+    if (!keptIds.has(m.id) || seenIds.has(m.id)) return false;
+    seenIds.add(m.id);
+    return true;
+  });
 
   return {
     verified: true,

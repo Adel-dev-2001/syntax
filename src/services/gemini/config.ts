@@ -4,7 +4,8 @@ export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GEMINI_API_VERSION = 'v1beta';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const PROBE_TIMEOUT_MS = 5_500;
+export const PROBE_TIMEOUT_MS = 7_000;
+export const PROBE_LARGE_TIMEOUT_MS = 15_000;
 export const PROBE_BATCH_DELAY_MS = 120;
 export const CHAT_TIMEOUT_MS = 45_000;
 export const STREAM_FIRST_TOKEN_TIMEOUT_MS = 45_000;
@@ -12,10 +13,8 @@ export const STREAM_IDLE_TIMEOUT_MS = 45_000;
 export const MAX_MODEL_LIST_PAGES = 5;
 
 export const VERIFICATION_TARGET_COUNT = 10;
-export const VERIFICATION_LIVE_TARGET = 1;
 export const VERIFICATION_MAX_PROBES = 24;
-export const PROBE_CONCURRENCY = 1;
-export const PROBE_PARALLEL_BATCH_SIZE = 12;
+export const PROBE_PARALLEL_BATCH_SIZE = 18;
 export const SAME_DAY_FAST_RETEST_MS = 10 * 60_000;
 export const VERIFIED_CACHE_TTL_MS = 4 * 60 * 60_000;
 export const SYNC_FRESH_SHORT_CIRCUIT_MS = 60_000;

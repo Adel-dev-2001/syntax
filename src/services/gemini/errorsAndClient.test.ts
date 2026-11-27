@@ -573,15 +573,21 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(attempts.hydrogen).toBe(1);
     expect(attempts.flash38).toBe(1);
     expect(verification.verified).toBe(true);
-    // Excludes both limit:0 (argon) and currently overloaded 503 (hydrogen) from the live picker,
-    // returning only models confirmed 200 OK in parallel while recording overload cooldown.
-    expect(verification.models.map((m) => m.id)).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash']);
+    // Excludes limit:0 (argon) while retaining overloaded 503 (hydrogen) in canonical priority order
+    // on a short overload cooldown so 3.8-flash activates now and hydrogen recovers once demand eases.
+    expect(verification.models.map((m) => m.id)).toEqual([
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+    ]);
     expect(verification.models.every((m) => m.probed)).toBe(true);
     expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
     expect(getPreferredActiveModel(verification.models)).toBe('gemini-3.8-flash');
+    clearAllModelCooldowns();
+    expect(getPreferredActiveModel(verification.models)).toBe('gemini-4-hydrogen');
   });
 
-  it('excludes a timed-out top model while confirming live backups, and stays unverified if all time out', async () => {
+  it('retains a timed-out top model on overload cooldown while activating live backups, and stays unverified if all time out', async () => {
     const abortErr = new DOMException('Aborted', 'AbortError');
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('gemini-4-hydrogen')) {
@@ -617,9 +623,11 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     );
 
     expect(mixed.verified).toBe(true);
-    expect(mixed.models.map((m) => m.id)).toEqual(['gemini-3.5-flash-lite']);
+    expect(mixed.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
     expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
     expect(getPreferredActiveModel(mixed.models)).toBe('gemini-3.5-flash-lite');
+    clearAllModelCooldowns();
+    expect(getPreferredActiveModel(mixed.models)).toBe('gemini-4-hydrogen');
 
     // If ALL models time out, verification must still report unverified
     const allTimeout = await verifyCandidatesLazy(
@@ -936,7 +944,7 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(isModelOverloaded('gemini-4-hydrogen')).toBe(true);
   });
 
-  it('verifies live 200 OK models in parallel on free and paid keys while filtering out limit:0 and 503 models from Model preference', async () => {
+  it('probes all candidates in parallel without misclassifying paid keys on Carbon limit:0 and retains overloaded large models for auto-recovery', async () => {
     const catalog = [
       {
         id: 'gemini-4-carbon',
@@ -949,6 +957,14 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       {
         id: 'gemini-4-argon',
         name: 'Gemini 4 Argon',
+        description: 'Paid',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      },
+      {
+        id: 'gemini-4-neon',
+        name: 'Gemini 4 Neon',
         description: 'Paid',
         badge: 'Stable',
         maxTokens: 1_048_576,
@@ -996,6 +1012,8 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
       },
     ];
 
+    // Free key: Carbon, Argon, Neon, and Omni all return real limit:0 -> excluded;
+    // 3.8-flash returns 503 -> retained on short overload cooldown; 4-hydrogen activates #1.
     const probedFreeIds: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -1003,7 +1021,12 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
         const match = /models\/([^/:]+):/.exec(url);
         const id = match?.[1] || '';
         probedFreeIds.push(id);
-        if (id === 'gemini-4-carbon' || id === 'gemini-omni-1.1-flash') {
+        if (
+          id === 'gemini-4-carbon' ||
+          id === 'gemini-4-argon' ||
+          id === 'gemini-4-neon' ||
+          id === 'gemini-omni-1.1-flash'
+        ) {
           return new Response(JSON.stringify({ error: { message: 'Quota exceeded, limit: 0' } }), {
             status: 429,
             headers: { 'Content-Type': 'application/json' },
@@ -1024,19 +1047,21 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
     const freeRes = await verifyCandidatesLazy(catalog, 'AIzaAutoFreeKey');
     expect(freeRes.verified).toBe(true);
-    // Probe #1 checks 4-carbon (limit: 0), skips 4-argon, and checks free candidates in parallel
-    // in canonical highest-to-lowest order so the highest live model (4-hydrogen) wins automatically.
     expect(probedFreeIds[0]).toBe('gemini-4-carbon');
-    expect(probedFreeIds).not.toContain('gemini-4-argon');
+    expect(probedFreeIds).toContain('gemini-4-argon');
     expect(freeRes.models.map((m) => m.id)).toEqual([
       'gemini-4-hydrogen',
+      'gemini-3.8-flash',
       'gemini-3.5-flash-lite',
       'gemini-3-flash-preview',
     ]);
+    expect(getPreferredActiveModel(freeRes.models)).toBe('gemini-4-hydrogen');
+    expect(isModelOverloaded('gemini-3.8-flash')).toBe(true);
     expect(freeRes.models.every((m) => m.probed)).toBe(true);
 
-    // When higher free models (4-hydrogen and 3.8-flash) are both overloaded 503 during peak hours,
-    // parallel live verification automatically activates the next responsive model (3.5-flash-lite).
+    // Paid key where ONLY #1 Carbon returns limit:0 while Argon and Neon respond 200 OK:
+    // must NOT assume free tier or drop Argon/Neon.
+    clearAllModelCooldowns();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url: string) => {
@@ -1048,55 +1073,30 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
             headers: { 'Content-Type': 'application/json' },
           });
         }
-        if (id === 'gemini-4-hydrogen' || id === 'gemini-3.8-flash') {
-          return new Response(
-            JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
-            { status: 503, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
         return new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       })
     );
-    const congestedFreeRes = await verifyCandidatesLazy(catalog, 'AIzaCongestedFreeKey');
-    expect(congestedFreeRes.verified).toBe(true);
-    expect(congestedFreeRes.models.map((m) => m.id)).toEqual([
-      'gemini-3.5-flash-lite',
-      'gemini-3-flash-preview',
+    const carbonRestrictedPaidRes = await verifyCandidatesLazy(catalog, 'AIzaCarbonRestrictedPaid');
+    expect(carbonRestrictedPaidRes.verified).toBe(true);
+    expect(carbonRestrictedPaidRes.models.slice(0, 2).map((m) => m.id)).toEqual([
+      'gemini-4-argon',
+      'gemini-4-neon',
     ]);
+    expect(getPreferredActiveModel(carbonRestrictedPaidRes.models)).toBe('gemini-4-argon');
 
-    // Paid key confirms #1 gemini-4-carbon first, then verifies remaining candidates in parallel.
-    const probedPaidIds: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(async (url: string) => {
-        const match = /models\/([^/:]+):/.exec(url);
-        probedPaidIds.push(match?.[1] || '');
-        return new Response(
-          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      })
-    );
-
-    const paidRes = await verifyCandidatesLazy(catalog, 'AIzaAutoPaidKey');
-    expect(paidRes.verified).toBe(true);
-    expect(probedPaidIds[0]).toBe('gemini-4-carbon');
-    expect(paidRes.models[0].id).toBe('gemini-4-carbon');
-    expect(paidRes.models.every((m) => m.probed)).toBe(true);
-
-    // Paid key hitting transient 503 on #1 Carbon stays in canonical flagship order (Carbon excluded
-    // while overloaded -> Argon active #1) without pivoting down to Flash-Lite.
-    const probedPaid503Ids: string[] = [];
+    // Paid key where Carbon, Argon, and Neon are temporarily 503 while Hydrogen responds 200 OK:
+    // retains Carbon/Argon/Neon in canonical order on short overload cooldown so Hydrogen serves
+    // immediately and Carbon recovers automatically once cooldown clears (not banished for 4 hours).
+    clearAllModelCooldowns();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url: string) => {
         const match = /models\/([^/:]+):/.exec(url);
         const id = match?.[1] || '';
-        probedPaid503Ids.push(id);
-        if (id === 'gemini-4-carbon') {
+        if (id === 'gemini-4-carbon' || id === 'gemini-4-argon' || id === 'gemini-4-neon') {
           return new Response(
             JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
             { status: 503, headers: { 'Content-Type': 'application/json' } }
@@ -1111,9 +1111,56 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
 
     const paid503Res = await verifyCandidatesLazy(catalog, 'AIzaPaid503Key');
     expect(paid503Res.verified).toBe(true);
-    expect(probedPaid503Ids[0]).toBe('gemini-4-carbon');
-    expect(paid503Res.models[0].id).toBe('gemini-4-argon');
-    expect(getPreferredActiveModel(paid503Res.models)).toBe('gemini-4-argon');
+    expect(paid503Res.models.slice(0, 4).map((m) => m.id)).toEqual([
+      'gemini-4-carbon',
+      'gemini-4-argon',
+      'gemini-4-neon',
+      'gemini-4-hydrogen',
+    ]);
+    expect(getPreferredActiveModel(paid503Res.models)).toBe('gemini-4-hydrogen');
+    clearAllModelCooldowns();
+    expect(getPreferredActiveModel(paid503Res.models)).toBe('gemini-4-carbon');
+
+    // Even when 10 higher models are all 503 overloaded, a confirmed 200 OK backup at #11 is
+    // guaranteed to stay inside the capped VERIFICATION_TARGET_COUNT list.
+    clearAllModelCooldowns();
+    const elevenModels = Array.from({ length: 10 }, (_, idx) => ({
+      id: `gemini-4-busy-${idx}`,
+      name: `Gemini 4 Busy ${idx}`,
+      description: 'Busy',
+      badge: 'Stable',
+      maxTokens: 1_048_576,
+      recommendedFor: 'General',
+    })).concat([
+      {
+        id: 'gemini-3.5-flash-lite',
+        name: 'Gemini 3.5 Flash Lite',
+        description: 'Healthy backup',
+        badge: 'Lite',
+        maxTokens: 1_048_576,
+        recommendedFor: 'Fast',
+      },
+    ]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('gemini-3.5-flash-lite')) {
+          return new Response(
+            JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+    const elevenRes = await verifyCandidatesLazy(elevenModels, 'AIzaTenBusyOneLiveKey');
+    expect(elevenRes.verified).toBe(true);
+    expect(elevenRes.models.length).toBe(10);
+    expect(elevenRes.models.some((m) => m.id === 'gemini-3.5-flash-lite')).toBe(true);
+    expect(getPreferredActiveModel(elevenRes.models)).toBe('gemini-3.5-flash-lite');
 
     // Chat encountering 429 limit:0 on a cached model reports 'deprecated' (not 'quota') and prunes it.
     localStorage.setItem(

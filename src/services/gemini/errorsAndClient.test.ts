@@ -1162,6 +1162,59 @@ describe('Gemini client header auth, real errors, failover, and lazy verificatio
     expect(elevenRes.models.some((m) => m.id === 'gemini-3.5-flash-lite')).toBe(true);
     expect(getPreferredActiveModel(elevenRes.models)).toBe('gemini-3.5-flash-lite');
 
+    // Paid key with 15 eligible models where ONLY #1 Carbon is temporarily 503 and #2..#15 all
+    // return 200 OK: must trim from the lowest-ranked tail and keep Carbon at #1 for auto-recovery.
+    clearAllModelCooldowns();
+    const fifteenPaidModels = [
+      {
+        id: 'gemini-4-carbon',
+        name: 'Gemini 4 Carbon',
+        description: 'Top flagship',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'Complex',
+      },
+      {
+        id: 'gemini-4-argon',
+        name: 'Gemini 4 Argon',
+        description: 'Second flagship',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'Complex',
+      },
+      ...Array.from({ length: 13 }, (_, idx) => ({
+        id: `gemini-3.${8 - Math.min(idx, 8)}-flash-${idx}`,
+        name: `Gemini 3 Flash ${idx}`,
+        description: 'Healthy lower model',
+        badge: 'Stable',
+        maxTokens: 1_048_576,
+        recommendedFor: 'General',
+      })),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('gemini-4-carbon')) {
+          return new Response(
+            JSON.stringify({ error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' } }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+    const fifteenRes = await verifyCandidatesLazy(fifteenPaidModels, 'AIzaFifteenPaidCarbon503');
+    expect(fifteenRes.verified).toBe(true);
+    expect(fifteenRes.models.length).toBe(10);
+    expect(fifteenRes.models[0].id).toBe('gemini-4-carbon');
+    expect(fifteenRes.models[1].id).toBe('gemini-4-argon');
+    expect(getPreferredActiveModel(fifteenRes.models)).toBe('gemini-4-argon');
+    clearAllModelCooldowns();
+    expect(getPreferredActiveModel(fifteenRes.models)).toBe('gemini-4-carbon');
+
     // Chat encountering 429 limit:0 on a cached model reports 'deprecated' (not 'quota') and prunes it.
     localStorage.setItem(
       STORAGE_KEYS.LIVE_MODELS,

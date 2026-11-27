@@ -241,7 +241,6 @@ export async function verifyCandidatesLazy(
 
   const usableInOrder: GeminiModelInfo[] = [];
   const confirmedOk: GeminiModelInfo[] = [];
-  const nonOkUsable: GeminiModelInfo[] = [];
   let confirmedCount = 0;
 
   for (const outcome of rankedOutcomes) {
@@ -253,7 +252,6 @@ export async function verifyCandidatesLazy(
     } else if (outcome.status === 'rate_limited') {
       const entry = { ...outcome.model, unverified: false, probed: true };
       usableInOrder.push(entry);
-      nonOkUsable.push(entry);
       confirmedCount += 1;
     } else if (outcome.status === 'overloaded') {
       // Retain temporarily busy/timed-out models in canonical priority order on a short overload
@@ -262,7 +260,6 @@ export async function verifyCandidatesLazy(
       recordModelCooldown(outcome.model.id, Date.now(), { isOverload: true });
       const entry = { ...outcome.model, unverified: false, probed: true };
       usableInOrder.push(entry);
-      nonOkUsable.push(entry);
     }
   }
 
@@ -273,14 +270,18 @@ export async function verifyCandidatesLazy(
     };
   }
 
-  // Always reserve slots for confirmed 200 OK models first, then fill remaining slots with
-  // rate-limited or overloaded models while preserving canonical priority order.
+  // Guarantee at least 3 live 200 OK models stay in the pool, then fill remaining slots strictly
+  // from top-to-bottom canonical order (trimming only from the lowest-ranked tail so a busy top
+  // flagship like Carbon is never evicted when more than 10 lower models return 200 OK).
+  const MIN_LIVE_OK_SLOTS = 3;
   const keptIds = new Set<string>();
   for (const m of confirmedOk) {
-    if (keptIds.size < VERIFICATION_TARGET_COUNT) keptIds.add(m.id);
+    if (keptIds.size >= Math.min(MIN_LIVE_OK_SLOTS, VERIFICATION_TARGET_COUNT)) break;
+    keptIds.add(m.id);
   }
-  for (const m of nonOkUsable) {
-    if (keptIds.size < VERIFICATION_TARGET_COUNT) keptIds.add(m.id);
+  for (const m of usableInOrder) {
+    if (keptIds.size >= VERIFICATION_TARGET_COUNT) break;
+    keptIds.add(m.id);
   }
 
   const seenIds = new Set<string>();

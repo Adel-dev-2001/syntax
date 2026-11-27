@@ -183,7 +183,7 @@ async function runFetchLiveAvailableModels(
   if (ranked.length === 0) return { models: SEED_MODELS, unverified: true };
 
   const signature = fingerprint
-    ? `v13:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
+    ? `v14:${fingerprint}:${ptDay}:${ranked.map((m) => m.id).join(',')}`
     : '';
   const cacheAgeMs =
     cached && typeof cached.meta.verifiedAt === 'number'

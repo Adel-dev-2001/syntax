@@ -41,15 +41,15 @@ Syntax does not hardcode a static model list. When you click **Test key**, or du
 
 ## 4. Security and Sandbox Isolation
 
-- **Content Security Policy:** Defined in `index.html`. Blocks `eval`, external analytics, and unauthorized script origins while allowing `blob:` Web Workers and `https://generativelanguage.googleapis.com`.
-- **HTML/CSS/SVG/Canvas preview:** Rendered inside a `sandbox="allow-scripts"` iframe (`src/components/codeblock/sandboxHtml.ts`) without `allow-same-origin`, enforcing an inner CSP with a curated CDN allowlist (`cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `esm.sh`, `cdn.tailwindcss.com`).
-- **JavaScript runner:** Executes user snippets inside an isolated Blob Web Worker (`src/components/codeblock/useSandboxRunner.ts`) with a 5-second watchdog termination timer so infinite loops never freeze the UI thread.
-- **Markdown and PDF export:** Remote `https://` markdown images are deferred behind an explicit click-to-load prompt (`referrerPolicy="no-referrer"`). Print-to-PDF builds sanitized HTML inside a CSP-protected hidden iframe (`src/services/pdfExportService.ts` and `src/services/pdf/markdownToPrintHtml.ts`), stripping remote images and API keys.
+- **Content Security Policy:** Defined in `index.html` as an allowlisted policy (limited defense-in-depth; see `SECURITY.md`). It omits `'unsafe-eval'` (blocking `eval` and `new Function`), blocks scripts from non-allowlisted third-party origins, and allows `blob:` Web Workers. Because inline previews and Gemini/preview fetches require `'unsafe-inline'`, `img-src https:`, and `connect-src https:`, CSP alone does not block outbound `https:` connections; Syntax itself includes no analytics or telemetry code.
+- **HTML/CSS/SVG/Canvas preview:** Rendered inside an opaque-origin `<iframe sandbox="allow-scripts allow-forms allow-modals">` (`src/components/codeblock/PreviewFrame.tsx` and `src/components/codeblock/sandboxHtml.ts`) without `allow-same-origin` or `allow-top-navigation`. In-chat `srcdoc` previews inherit the page CSP from `index.html`, whose `script-src` allowlist permits 7 CDN origins (`cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `cdn.tailwindcss.com`, `code.jquery.com`, `ajax.googleapis.com`, `esm.sh`), alongside `fonts.googleapis.com` and `fonts.gstatic.com` for stylesheets and fonts.
+- **JavaScript runner:** Executes user snippets inside a hidden `sandbox="allow-scripts"` iframe that spawns an isolated `blob:` Web Worker (`src/components/codeblock/useSandboxRunner.ts` and `src/components/codeblock/sandboxHtml.ts`) with a 5-second watchdog termination timer so infinite loops never freeze the UI thread.
+- **Markdown and PDF export:** Remote `https://` markdown images are deferred behind an explicit click-to-load prompt (`referrerPolicy="no-referrer"`). Print-to-PDF builds sanitized HTML inside a hidden iframe with its own restrictive CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:;`) in `src/services/pdfExportService.ts` and `src/services/pdf/markdownToPrintHtml.ts`, omitting remote image URLs and external font `@import` rules.
 - **Storage isolation:** All browser storage keys use the `syntax_*` prefix (`src/services/storageKeys.ts`). Clear history and Factory reset remove only `syntax_*` keys and never call `localStorage.clear()`.
 
 ## 5. Quality Gates and CI
 
 `.github/workflows/deploy.yml` runs two blocking jobs before GitHub Pages deployment (`needs: [quality, e2e]`):
 
-1. `quality`: `format:check`, `typecheck`, `lint`, `spellcheck`, `test` (79 Vitest tests), `npm audit --omit=dev --audit-level=high`, and `build`.
-2. `e2e`: builds the production bundle and runs all 23 Playwright browser tests against `vite preview` (verifying CSP enforcement, JS worker isolation, HTML sandbox allowlisting, dark mode boot, SSE streaming, Stop cancellation, failover, RTL layout, and storage isolation).
+1. `quality`: `format:check`, `typecheck`, `lint`, `spellcheck` (source, docs, and metadata), `test` (Vitest unit and component test suite), `npm audit --omit=dev --audit-level=high`, and `build`.
+2. `e2e`: builds the production bundle and runs the Playwright end-to-end suite on Chromium against `vite preview` (verifying CSP enforcement, JS worker isolation, HTML sandbox behavior, dark mode boot, SSE streaming, Stop cancellation, failover, RTL layout, and storage isolation).

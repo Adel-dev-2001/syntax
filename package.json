@@ -23,7 +23,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "spellcheck": "cspell \"src/**\" README.md SECURITY.md index.html public/manifest.json",
+    "spellcheck": "cspell \"src/**\" \"docs/**/*.md\" README.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md \".github/ISSUE_TEMPLATE/*.md\" index.html public/manifest.json",
     "prebuild": "node scripts/update-sitemap.mjs",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview"

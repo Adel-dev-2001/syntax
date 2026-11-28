@@ -19,14 +19,12 @@ Built by [Adel Mohamed](https://github.com/Adel-dev-2001)
 
 ## Why Syntax?
 
-Many AI developer tools either require a paid subscription, route your API key through a third-party proxy server, hardcode a single model ID that breaks under rate limits, or force you to copy generated code into another tool just to test it.
-
-**Syntax** is a static, browser-only interface over the Google Gemini API (not a custom LLM). It focuses on four practical engineering goals:
+**Syntax** is a static, browser-only interface over the Google Gemini API (not a custom LLM). It is designed so developers and students can bring their own API key and work directly with Gemini without a backend proxy, manual model switching, or leaving the chat to test generated code:
 
 - **Privacy by architecture:** No backend server, no analytics, and zero hosting cost. Your Gemini API key stays in `sessionStorage` by default (cleared when you close the browser) and is sent directly to Google via the `x-goog-api-key` header, never in URLs.
 - **Automatic model discovery and failover:** Queries Google's live model catalog, probes candidates in parallel for both free-tier and paid keys, automatically routes to the highest responsive model, and fails over silently across verified backups on `429` rate limits or `503` demand spikes.
-- **Safe in-chat code execution:** Runs HTML, CSS, SVG, and Canvas previews inside a `sandbox="allow-scripts"` iframe (with fullscreen, restart, and pause controls) and executes JavaScript inside an isolated Web Worker with a 5-second infinite-loop timeout under a strict Content Security Policy.
-- **Bilingual and portable workflow:** Per-block `dir="auto"` Arabic/English RTL rendering, instant Stop/interrupt generation, local custom instructions and memory, and sanitized print-to-PDF or Markdown exports.
+- **Safe in-chat code execution:** Runs HTML, CSS, SVG, and Canvas previews inside an opaque-origin `sandbox="allow-scripts allow-forms allow-modals"` iframe (without `allow-same-origin`, with fullscreen, restart, and pause controls) and executes JavaScript inside a `sandbox="allow-scripts"` Blob Web Worker with a 5-second infinite-loop timeout under an allowlisted Content Security Policy (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
+- **Arabic/English RTL-aware rendering and portable exports:** English UI chrome with per-block `dir="auto"` Arabic/English RTL rendering in chat content, instant Stop/interrupt generation, local custom instructions and memory, and sanitized print-to-PDF or Markdown exports.
 
 ## Screenshots
 
@@ -44,11 +42,11 @@ Many AI developer tools either require a paid subscription, route your API key t
 - **Zero-config Gemini engine:** Parallel live model verification, 4-hour fingerprinted cache, escalating cooldowns (`65s -> 5m -> 20m`), and automatic daily quota reset at midnight Pacific Time.
 - **Live preview and JS runner:** Isolated HTML/CSS/SVG/Canvas preview sandbox (with a curated CDN allowlist) and a dedicated Blob Web Worker for JavaScript execution without `eval`.
 - **Conversation tools:** Searchable sidebar (`Ctrl+K` / `Cmd+K`), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB), context-aware tab titles, and sanitized PDF/Markdown exports.
-- **Defense-in-depth defaults:** Click-to-load deferral for remote HTTPS markdown images, isolated `syntax_*` storage resets that never touch other apps on the same origin, and strict CSP enforcement.
+- **Defense-in-depth defaults:** Click-to-load deferral for remote HTTPS markdown images, isolated `syntax_*` storage resets that never touch other apps on the same origin, and an allowlisted CSP (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
 
 ## Architecture and Security
 
-Syntax is built with React 18, TypeScript (strict mode), Vite, and Tailwind CSS. All production source files stay modular (74 files, each at or below 350 lines) and are verified by **79 unit/component tests (Vitest)** and **23 end-to-end browser tests (Playwright)** that gate deployment in GitHub Actions.
+Syntax is built with React 18, TypeScript (strict mode), Vite, and Tailwind CSS. Production source files under `src/` stay modular (at or below 350 lines each) and are verified by a Vitest unit/component test suite and Playwright end-to-end browser tests (run on Chromium in GitHub Actions) that gate deployment.
 
 - Read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for deep details on parallel model probing, cooldown recovery, streaming abort handling, and sandbox isolation.
 - Read **[SECURITY.md](SECURITY.md)** for the threat model, CSP allowlist boundaries, and vulnerability reporting instructions.
@@ -71,9 +69,9 @@ npm run format:check   # Prettier check
 npm run typecheck      # TypeScript strict check (tsc --noEmit)
 npm run lint           # ESLint static analysis
 npm run spellcheck     # CSpell across source, docs, and metadata
-npm test               # 79 Vitest unit and component tests
+npm test               # Vitest unit and component test suite
 npm run build          # Production Vite build + sitemap update
-npm run e2e            # 23 Playwright browser tests
+npm run e2e            # Playwright browser tests (Chromium in CI; Firefox/WebKit locally)
 ```
 
 ## Project Structure
@@ -114,6 +112,10 @@ syntax/
 - **Expanded cross-browser CI:** Add automated WebKit/Safari verification alongside Chromium in GitHub Actions.
 - **Workspace portability:** One-click JSON backup/restore for conversations, memory items, and custom instructions.
 - **Streaming code ergonomics:** Optional line-diff view when iterating on generated code snippets.
+
+## Development Disclosure
+
+Product architecture, feature design, UX decisions, security trade-offs, live Gemini API testing, and final code review were owned by Adel Mohamed. AI coding assistants were used as development aids for scaffolding, refactoring, test authoring, and documentation drafting. Every change was reviewed and verified through TypeScript strict checking, ESLint, Prettier, CSpell, Vitest, Playwright E2E tests, and manual testing before release.
 
 ## Contributing and License
 

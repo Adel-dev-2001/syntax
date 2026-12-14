@@ -1,0 +1,8 @@
+dist
+node_modules
+coverage
+.git
+package-lock.json
+e2e-artifacts
+round2-evidence
+round3-evidence

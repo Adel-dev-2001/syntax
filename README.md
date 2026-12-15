@@ -115,7 +115,7 @@ syntax/
 
 ## Development Disclosure
 
-Product architecture, feature design, UX decisions, security trade-offs, live Gemini API testing, and final code review were owned by Adel Mohamed. AI coding assistants were used as development aids for scaffolding, refactoring, test authoring, and documentation drafting. Every change was reviewed and verified through TypeScript strict checking, ESLint, Prettier, CSpell, Vitest, Playwright E2E tests, and manual testing before release.
+Syntax was designed, tested, and reviewed by Adel Mohamed, using AI coding assistants extensively for implementation, refactoring, tests, and documentation. Every release is verified through TypeScript strict checking, ESLint, Prettier, CSpell, Vitest, Playwright E2E tests, and manual testing.
 
 ## Contributing and License
 

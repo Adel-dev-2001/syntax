@@ -46,7 +46,7 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ formData, setF
             const val = e.target.value;
             setFormData((prev) => ({ ...prev, userCustomInstructions: val }));
           }}
-          placeholder="e.g. Computer Science student preparing algorithms and distributed systems notes..."
+          placeholder="e.g. Prefer concise TypeScript explanations with edge cases and runnable examples..."
           rows={3}
           className="w-full bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 rounded-xl p-3 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none leading-relaxed shadow-sm"
         />

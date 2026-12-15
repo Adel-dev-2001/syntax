@@ -98,8 +98,8 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
       </div>
 
       <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
               Google Gemini API key
             </span>
@@ -107,25 +107,25 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               Direct client-side connection to Google AI Studio
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-shrink-0">
             <a
               href="https://aistudio.google.com/usage"
               target="_blank"
               rel="noreferrer"
-              className="text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-1 text-[11px] font-medium transition-colors"
+              className="text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-1 text-[11px] font-medium whitespace-nowrap transition-colors"
               title="Open Google AI Studio usage and quota monitor"
             >
               <span>Usage</span>
-              <ExternalLink className="w-3 h-3" />
+              <ExternalLink className="w-3 h-3 flex-shrink-0" />
             </a>
             <a
               href="https://aistudio.google.com/app/apikey"
               target="_blank"
               rel="noreferrer"
-              className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1 text-[11px] font-medium transition-colors"
+              className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1 text-[11px] font-medium whitespace-nowrap transition-colors"
             >
               <span>Get API key</span>
-              <ExternalLink className="w-3 h-3" />
+              <ExternalLink className="w-3 h-3 flex-shrink-0" />
             </a>
           </div>
         </div>

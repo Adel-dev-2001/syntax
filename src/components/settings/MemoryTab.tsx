@@ -35,8 +35,8 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
 }) => {
   return (
     <div className="space-y-4 animate-fade-in">
-      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] flex items-center justify-between shadow-sm">
-        <div className="space-y-0.5">
+      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] flex items-center justify-between gap-4 shadow-sm">
+        <div className="space-y-0.5 min-w-0">
           <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
             Cross-session memory
           </span>
@@ -46,8 +46,11 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={Boolean(formData.memoryEnabled)}
+          aria-label="Toggle cross-session memory"
           onClick={() => setFormData((prev) => ({ ...prev, memoryEnabled: !prev.memoryEnabled }))}
-          className={`w-11 h-6 rounded-full transition-colors relative p-0.5 ${
+          className={`w-11 h-6 rounded-full transition-colors relative p-0.5 flex-shrink-0 cursor-pointer ${
             formData.memoryEnabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
           }`}
         >
@@ -157,7 +160,7 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
                 ) : (
                   <>
                     <div className="flex-1 min-w-0">
-                      <p className="text-zinc-800 dark:text-zinc-200 leading-relaxed">
+                      <p className="text-zinc-800 dark:text-zinc-200 leading-relaxed break-words">
                         {item.text}
                       </p>
                       <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-1 block">

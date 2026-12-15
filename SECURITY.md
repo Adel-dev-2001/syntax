@@ -8,7 +8,7 @@
 
 ## Reporting a vulnerability
 
-If you find a security issue in Syntax, report it privately through GitHub Security Advisories (`Security` tab -> `Advisories` -> `Report a vulnerability`) or contact the maintainer at https://github.com/Adel-dev-2001.
+If you find a security issue in Syntax, report it privately through GitHub Security Advisories (`Security` tab -> `Advisories` -> `Report a vulnerability`) or contact the maintainer on [GitHub](https://github.com/Adel-dev-2001).
 
 Please wait until a fix or mitigation is published before sharing exploit details publicly.
 

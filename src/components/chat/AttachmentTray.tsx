@@ -125,11 +125,11 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
       <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-200/70 dark:border-white/[0.07] px-0.5">
         <div className="flex items-center gap-2 min-w-0">
           <ImageIcon className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 flex-shrink-0" />
-          <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200 tabular-nums">
+          <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200 tabular-nums whitespace-nowrap">
             {images.length} / {maxImages} {imageLabel}
           </span>
           {isAtLimit && (
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap flex-shrink-0">
               Per-message limit
             </span>
           )}
@@ -171,7 +171,7 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
           <button
             type="button"
             onClick={onClearAll}
-            className="px-2 py-0.5 rounded-lg text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+            className="px-2 py-0.5 rounded-lg text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 whitespace-nowrap transition-colors cursor-pointer"
           >
             Clear all
           </button>

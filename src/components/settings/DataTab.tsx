@@ -21,8 +21,8 @@ export const DataTab: React.FC<DataTabProps> = ({
 }) => {
   return (
     <div className="space-y-4 animate-fade-in">
-      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] flex items-center justify-between shadow-sm">
-        <div>
+      <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] flex items-center justify-between gap-4 shadow-sm">
+        <div className="min-w-0">
           <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
             Clear chat conversations
           </span>
@@ -44,7 +44,7 @@ export const DataTab: React.FC<DataTabProps> = ({
               },
             });
           }}
-          className="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/20 text-xs font-semibold transition-colors cursor-pointer"
+          className="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/20 text-xs font-semibold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer"
         >
           Clear history
         </button>

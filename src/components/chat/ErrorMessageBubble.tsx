@@ -16,7 +16,7 @@ export const ErrorMessageBubble: React.FC<ErrorMessageBubbleProps> = ({ content,
   >
     <div className="flex items-start gap-2.5">
       <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
-      <p className="leading-relaxed">{content}</p>
+      <p className="min-w-0 break-words leading-relaxed">{content}</p>
     </div>
     {onRetry && (
       <div>

@@ -67,7 +67,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   return (
     <header className="h-14 bg-white/40 dark:bg-[#0c0d12]/40 backdrop-blur-md px-3.5 flex items-center justify-between z-20 transition-all select-none shadow-[0_4px_25px_rgba(99,102,241,0.03)] dark:shadow-[0_4px_25px_rgba(99,102,241,0.05)]">
       {/* Left: Model Selector & Sidebar Toggle (Only visible when sidebar is collapsed) */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 min-w-0">
         {!sidebarOpen && (
           /* When closed: shows logo by default; on hover, smoothly morphs into sidebar toggle icon */
           <button
@@ -88,65 +88,65 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           </button>
         )}
 
-        {/* Model Indicator: Shows "Not Active" when no API key, or Auto-Selected Active Model when connected */}
+        {/* Model Indicator: Shows "Not active" when no API key, or Auto-Selected Active Model when connected */}
         {!hasLiveModels ? (
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer group"
-            title="Powered by Google Gemini - API key not configured. Click to configure in Settings"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer group whitespace-nowrap min-w-0 max-w-full"
+            title="Powered by Google Gemini - API key not configured. Click to configure in Settings."
           >
-            <span className="w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-500 group-hover:scale-110 transition-transform" />
-            <span>Not Active</span>
+            <span className="w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-500 flex-shrink-0 group-hover:scale-110 transition-transform" />
+            <span>Not active</span>
           </button>
         ) : isConnectingUnverified ? (
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/15 border border-indigo-500/20 text-xs font-semibold text-indigo-600 dark:text-indigo-300 shadow-sm transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/15 border border-indigo-500/20 text-xs font-semibold text-indigo-600 dark:text-indigo-300 shadow-sm transition-colors cursor-pointer whitespace-nowrap min-w-0 max-w-full"
             title="Connecting to Google Gemini and verifying available models..."
           >
-            <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-indigo-500 flex-shrink-0 animate-pulse" />
             <span>Connecting...</span>
           </button>
         ) : isOfflineUnverified ? (
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/20 text-xs font-semibold text-amber-700 dark:text-amber-300 shadow-sm transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/20 text-xs font-semibold text-amber-700 dark:text-amber-300 shadow-sm transition-colors cursor-pointer whitespace-nowrap min-w-0 max-w-full"
             title={
               syncError?.message ||
               'No internet connection. Reconnect to verify Google Gemini models.'
             }
           >
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
             <span>Offline</span>
           </button>
         ) : isAuthErrorUnverified ? (
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/20 text-xs font-semibold text-red-600 dark:text-red-300 shadow-sm transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/20 text-xs font-semibold text-red-600 dark:text-red-300 shadow-sm transition-colors cursor-pointer whitespace-nowrap min-w-0 max-w-full"
             title={syncError?.message || 'API key verification failed. Click to update key.'}
           >
-            <span className="w-2 h-2 rounded-full bg-red-500" />
+            <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
             <span>Key error</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 border border-zinc-200/70 dark:border-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 shadow-sm transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 border border-zinc-200/70 dark:border-white/10 text-xs font-semibold text-zinc-800 dark:text-zinc-200 shadow-sm transition-colors cursor-pointer whitespace-nowrap min-w-0 max-w-full"
             title={`Powered by Google Gemini - Active model: ${activeModel?.name || modelOptions[0].name}`}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-2 h-2 rounded-full flex-shrink-0 ${
                 activeModel?.unverified ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'
               }`}
             />
-            <span>{activeModel?.name || modelOptions[0].name}</span>
+            <span className="truncate">{activeModel?.name || modelOptions[0].name}</span>
             {activeModel?.unverified && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300 flex-shrink-0">
                 Unverified
               </span>
             )}
@@ -155,7 +155,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 flex-shrink-0">
         {/* Theme Toggle Button (Light/Dark Mode) */}
         <button
           onClick={onToggleTheme}

@@ -190,7 +190,7 @@ export function useModelSync({
           wasDiscontinued ? 'Active model migrated' : 'Active model updated',
           wasDiscontinued
             ? `Your previous model was removed from Google servers. Switched to ${fallback.name}.`
-            : `Switched to ${fallback.name} from the updated Google verified lineup.`
+            : `Switched to ${fallback.name} from the updated verified Gemini lineup.`
         );
       }
     } catch (err: unknown) {

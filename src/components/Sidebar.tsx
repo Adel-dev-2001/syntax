@@ -200,7 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <span>Pinned</span>
                         </span>
                         {searchQuery && !hasRecent && (
-                          <span className="text-[10px] text-zinc-500 font-mono">
+                          <span className="text-[10px] text-zinc-500 font-mono whitespace-nowrap">
                             {filteredSessions.length} found
                           </span>
                         )}
@@ -222,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           {searchQuery ? 'Search results' : hasPinned ? 'Recent' : 'Recent chats'}
                         </span>
                         {searchQuery && (
-                          <span className="text-[10px] text-zinc-500 font-mono">
+                          <span className="text-[10px] text-zinc-500 font-mono whitespace-nowrap">
                             {filteredSessions.length} found
                           </span>
                         )}

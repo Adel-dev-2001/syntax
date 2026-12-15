@@ -142,14 +142,14 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
           <button
             type="button"
             onClick={onCopy}
-            className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors flex items-center gap-1 text-[11px] whitespace-nowrap cursor-pointer"
             title="Copy prompt"
           >
             {copied ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                  Copied!
+                  Copied
                 </span>
               </>
             ) : (

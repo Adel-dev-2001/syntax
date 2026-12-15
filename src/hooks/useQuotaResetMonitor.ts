@@ -90,7 +90,7 @@ export function useQuotaResetMonitor({
           addToast(
             'success',
             'Daily quota reset (new day)',
-            `Google daily quota reset for the new day (midnight Pacific Time (PT)). Active model set to ${targetModel?.name || 'latest model'}.`
+            `Google daily quota reset at midnight Pacific Time (PT). Active model set to ${targetModel?.name || 'latest model'}.`
           );
           onDailyReset?.();
         }

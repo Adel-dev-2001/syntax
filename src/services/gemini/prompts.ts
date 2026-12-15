@@ -70,5 +70,5 @@ To send prompts to **Google Gemini**, add your own free-tier or paid API key fro
 3. Click **Test key** to verify live model access.
 4. Click **Save changes** and send your message again.
 
-Syntax is developed by Adel Mohamed and runs in your browser. Direct image and video generation are not supported.`;
+Syntax is built by Adel Mohamed and runs in your browser. Direct image and video generation are not supported.`;
 }

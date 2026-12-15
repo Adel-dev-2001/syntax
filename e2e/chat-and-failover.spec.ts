@@ -3,7 +3,7 @@ import { buildSseBody, setupGeminiMock } from './helpers/geminiMock';
 
 const MOCK_API_KEY = 'AIzaMockChatFailoverKey';
 
-test.describe('Theme, onboarding, key auth, streaming, error retry, and failover (R7 #2-#7)', () => {
+test.describe('Theme, onboarding, key auth, streaming, error retry, and failover', () => {
   test('applies dark class before React renders after reload with dark theme saved', async ({
     page,
   }) => {
@@ -39,7 +39,7 @@ test.describe('Theme, onboarding, key auth, streaming, error retry, and failover
       .fill('Hello without key');
     await page.getByTitle('Send message').click();
 
-    await expect(page.getByText('Local onboarding (No model was called)')).toBeVisible();
+    await expect(page.getByText('Local onboarding (no model was called)')).toBeVisible();
     await expect(page.getByText('Configure your API key')).toBeVisible();
     expect(captured).toHaveLength(0);
   });
@@ -129,7 +129,7 @@ test.describe('Theme, onboarding, key auth, streaming, error retry, and failover
 
     const retryBtn = page.getByRole('button', { name: 'Retry' });
     await expect(retryBtn).toBeVisible();
-    await expect(page.getByText('Local onboarding (No model was called)')).not.toBeVisible();
+    await expect(page.getByText('Local onboarding (no model was called)')).not.toBeVisible();
 
     shouldFail = false;
     await retryBtn.click();

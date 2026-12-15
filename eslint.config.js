@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'node_modules', 'coverage', 'e2e-artifacts', 'round2-evidence'],
+    ignores: ['dist', 'node_modules', 'coverage', 'e2e-artifacts'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

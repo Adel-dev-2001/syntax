@@ -102,7 +102,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       }
       if (file.size > MAX_IMAGE_BYTES) {
         if (!firstValidationError) {
-          firstValidationError = `Image "${file.name}" is too large (max 10MB).`;
+          firstValidationError = `Image "${file.name}" is too large (max 10 MB).`;
         }
         return;
       }
@@ -158,7 +158,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     <div className="w-full max-w-3xl mx-auto px-4 pb-4">
       {/* File Size / Limit Error Alert */}
       {fileError && (
-        <div className="mb-2 px-4 py-2 rounded-full bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-300 text-xs flex items-center justify-between gap-2 animate-fade-in">
+        <div className="mb-2 px-4 py-2 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-300 text-xs flex items-center justify-between gap-2 animate-fade-in">
           <span>{fileError}</span>
           <button
             type="button"

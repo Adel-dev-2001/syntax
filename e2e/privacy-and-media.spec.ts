@@ -10,7 +10,7 @@ const TINY_PNG_BYTES = Buffer.from(
   'base64'
 );
 
-test.describe('Privacy, storage, RTL, image-only persistence, and exports (R4, R6, R7 #8, #11-#16)', () => {
+test.describe('Privacy, storage, RTL, image-only persistence, and exports', () => {
   test('blocks remote HTTPS markdown images until Load external image is clicked', async ({
     page,
   }) => {
@@ -172,7 +172,7 @@ test.describe('Privacy, storage, RTL, image-only persistence, and exports (R4, R
     expect(isRtl).toBe(true);
   });
 
-  test('persists image-only messages without text across page reload (R4)', async ({ page }) => {
+  test('persists image-only messages without text across page reload', async ({ page }) => {
     await setupGeminiMock(page, { sseChunks: ['Image received clearly.'] });
     await page.addInitScript((key) => {
       if (window.top !== window) return;

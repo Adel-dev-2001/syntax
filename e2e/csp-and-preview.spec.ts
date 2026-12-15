@@ -10,7 +10,7 @@ async function installTopSessionKey(page: Page, key: string) {
   }, key);
 }
 
-test.describe('CSP allowlist and interactive HTML preview sandboxing (R2 & R7 #1, #10)', () => {
+test.describe('CSP allowlist and interactive HTML preview sandboxing', () => {
   test('boots cleanly with zero console errors, zero page errors, and zero CSP violations', async ({
     page,
   }) => {

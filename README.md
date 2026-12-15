@@ -41,7 +41,7 @@ Built by [Adel Mohamed](https://github.com/Adel-dev-2001)
 - **Streaming Gemini chat:** Smooth SSE token streaming, Stop/interrupt button (`AbortController`), mid-stream message editing, and real error bubbles with Retry.
 - **Zero-config Gemini engine:** Parallel live model verification, 4-hour fingerprinted cache, escalating cooldowns (`65s -> 5m -> 20m`), and automatic daily quota reset at midnight Pacific Time.
 - **Live preview and JS runner:** Isolated HTML/CSS/SVG/Canvas preview sandbox (with a curated CDN allowlist) and a dedicated Blob Web Worker for JavaScript execution without `eval`.
-- **Conversation tools:** Searchable sidebar (`Ctrl+K` / `Cmd+K`), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB), context-aware tab titles, and sanitized PDF/Markdown exports.
+- **Conversation tools:** Searchable sidebar (`Ctrl+K` / `Cmd+K`), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB, up to 15 per message), context-aware tab titles, and sanitized PDF/Markdown exports.
 - **Defense-in-depth defaults:** Click-to-load deferral for remote HTTPS markdown images, isolated `syntax_*` storage resets that never touch other apps on the same origin, and an allowlisted CSP (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
 
 ## Architecture and Security

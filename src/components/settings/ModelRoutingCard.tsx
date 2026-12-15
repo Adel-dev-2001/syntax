@@ -15,7 +15,7 @@ interface ModelRoutingCardProps {
 
 /**
  * Displays a calm, minimal Google Gemini engine status card with automatic
- * highest-available model selection and seamless background failover.
+ * highest-available model selection and background failover.
  */
 export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
   formData,
@@ -82,7 +82,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
             Google Gemini engine
           </span>
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Automatic model selection with seamless background failover
+            Automatic model selection with background failover
           </span>
         </div>
       </div>
@@ -135,7 +135,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
       ) : !showModelStatus || !activeObj ? (
         <div className="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-dashed border-zinc-300 dark:border-white/10 text-center space-y-1">
           <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300 font-medium">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+            <Sparkles className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
             <span>
               {isUntestedEditedKey
                 ? 'API key updated - click "Test key" to connect'

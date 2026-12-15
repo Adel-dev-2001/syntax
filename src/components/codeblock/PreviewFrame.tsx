@@ -68,7 +68,9 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
                     <Play className="w-4 h-4 fill-current ml-0.5" />
                   </div>
                   <div className="flex flex-col text-left">
-                    <span className="text-xs font-bold text-white tracking-wide">Game Paused</span>
+                    <span className="text-xs font-bold text-white tracking-wide">
+                      Preview paused
+                    </span>
                     <span className="text-[10px] text-zinc-400 group-hover:text-zinc-200 transition-colors">
                       Click anywhere to resume
                     </span>
@@ -118,7 +120,7 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
           <button
             type="button"
             onClick={onExitFullscreen}
-            className="fixed top-3 right-3 sm:top-4 sm:right-4 z-[99999] flex items-center gap-2 px-3.5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white font-medium text-xs shadow-2xl border border-white/20 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+            className="fixed top-3 right-3 sm:top-4 sm:right-4 z-[99999] flex items-center gap-2 px-3.5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white font-medium text-xs whitespace-nowrap shadow-2xl border border-white/20 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             title="Exit fullscreen (Esc)"
           >
             <X className="w-4 h-4 stroke-[2.5]" />
@@ -126,28 +128,32 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
             <kbd className="px-1.5 py-0.5 rounded bg-black/40 text-[10px] font-mono">Esc</kbd>
           </button>
 
-          <div className="flex items-center justify-between pb-3 px-2 border-b border-white/10">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-sm font-semibold text-white">Syntax live runner</span>
-              <span className="text-xs text-zinc-400 font-mono">({cleanLang})</span>
+          <div className="flex items-center justify-between gap-2 pb-3 px-2 border-b border-white/10">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+              <span className="text-sm font-semibold text-white whitespace-nowrap">
+                Syntax live runner
+              </span>
+              <span className="text-xs text-zinc-400 font-mono whitespace-nowrap">
+                ({cleanLang})
+              </span>
             </div>
 
-            <div className="flex items-center gap-2 pr-40 sm:pr-48">
+            <div className="flex items-center gap-2 pr-40 sm:pr-48 flex-shrink-0">
               <button
                 type="button"
                 onClick={onRestart}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white flex items-center gap-1.5 text-xs whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer"
                 title="Restart"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4 flex-shrink-0" />
                 <span className="hidden sm:inline">Restart</span>
               </button>
 
               <button
                 type="button"
                 onClick={onTogglePause}
-                className={`p-2 rounded-xl flex items-center gap-1.5 text-xs transition-colors cursor-pointer ${
+                className={`p-2 rounded-xl flex items-center gap-1.5 text-xs whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
                   isPaused
                     ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                     : 'bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white'
@@ -156,12 +162,12 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
               >
                 {isPaused ? (
                   <>
-                    <Play className="w-4 h-4 fill-current text-amber-400" />
+                    <Play className="w-4 h-4 fill-current text-amber-400 flex-shrink-0" />
                     <span className="font-semibold text-amber-400">Resume</span>
                   </>
                 ) : (
                   <>
-                    <Pause className="w-4 h-4" />
+                    <Pause className="w-4 h-4 flex-shrink-0" />
                     <span className="hidden sm:inline">Pause</span>
                   </>
                 )}
@@ -170,11 +176,11 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewTab}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white flex items-center gap-1.5 text-xs whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer"
                 title="Open in new tab"
               >
-                <ExternalLink className="w-4 h-4" />
-                <span className="hidden sm:inline">New Tab</span>
+                <ExternalLink className="w-4 h-4 flex-shrink-0" />
+                <span className="hidden sm:inline">New tab</span>
               </button>
             </div>
           </div>
@@ -204,7 +210,9 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
                     <Play className="w-4 h-4 fill-current ml-0.5" />
                   </div>
                   <div className="flex flex-col text-left">
-                    <span className="text-xs font-bold text-white tracking-wide">Game Paused</span>
+                    <span className="text-xs font-bold text-white tracking-wide">
+                      Preview paused
+                    </span>
                     <span className="text-[10px] text-zinc-400 group-hover:text-zinc-200 transition-colors">
                       Click anywhere to resume
                     </span>

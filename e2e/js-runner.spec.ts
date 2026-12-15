@@ -34,7 +34,7 @@ async function runSnippetInChat(page: Page, snippet: string) {
   await runButton.click();
 }
 
-test.describe('JavaScript worker runner under production CSP (R1)', () => {
+test.describe('JavaScript worker runner under production CSP', () => {
   test('runs console logs, warn/error prefixes, trailing comments, and return values with zero CSP violations', async ({
     page,
   }) => {

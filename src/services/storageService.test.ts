@@ -210,10 +210,10 @@ describe('storageKeys and StorageService security isolation', () => {
     };
 
     expect(resolveSessionModelDisplay(onboardingSession)).toBe(
-      'Local onboarding (No model was called)'
+      'Local onboarding (no model was called)'
     );
     expect(formatSessionAsMarkdown(onboardingSession)).toContain(
-      '*Model: Local onboarding (No model was called)*'
+      '*Model: Local onboarding (no model was called)*'
     );
   });
 
@@ -240,7 +240,7 @@ describe('storageKeys and StorageService security isolation', () => {
     expect(loaded[0].messages[0].images).toEqual([sampleImage]);
 
     const md = formatSessionAsMarkdown(loaded[0]);
-    expect(md).toContain('*[Attached 1 Image(s)]*');
+    expect(md).toContain('*[Attached 1 image]*');
   });
 
   it('sanitizes export filenames while preserving Arabic, Russian, and English Unicode text', () => {

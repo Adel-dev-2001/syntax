@@ -64,7 +64,8 @@ export function formatSessionAsMarkdown(session: ChatSession): string {
       const time = new Date(msg.timestamp).toLocaleTimeString();
       md += `### ${roleName} (${time})\n\n`;
       if (msg.images && msg.images.length > 0) {
-        md += `*[Attached ${msg.images.length} Image(s)]*\n\n`;
+        const imageWord = msg.images.length === 1 ? 'image' : 'images';
+        md += `*[Attached ${msg.images.length} ${imageWord}]*\n\n`;
       }
       if (msg.content) {
         md += `${msg.content}\n\n`;

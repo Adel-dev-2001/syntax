@@ -10,6 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+coverage/
+.env
+.env.*
 *.local
 e2e-artifacts/
 
@@ -23,6 +26,7 @@ e2e-artifacts/
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj

@@ -23,8 +23,8 @@ Built by [Adel Mohamed](https://github.com/Adel-dev-2001)
 
 - **Privacy by architecture:** No backend server, no analytics, and zero hosting cost. Your Gemini API key stays in `sessionStorage` by default (cleared when you close the browser) and is sent directly to Google via the `x-goog-api-key` header, never in URLs.
 - **Automatic model discovery and failover:** Queries Google's live model catalog, probes candidates in parallel for both free-tier and paid keys, automatically routes to the highest responsive model, and fails over silently across verified backups on `429` rate limits or `503` demand spikes.
-- **Safe in-chat code execution:** Runs HTML, CSS, SVG, and Canvas previews inside an opaque-origin `sandbox="allow-scripts allow-forms allow-modals"` iframe (without `allow-same-origin`, with fullscreen, restart, and pause controls) and executes JavaScript inside a `sandbox="allow-scripts"` Blob Web Worker with a 5-second infinite-loop timeout under an allowlisted Content Security Policy (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
-- **Arabic/English RTL-aware rendering and portable exports:** English UI chrome with per-block `dir="auto"` Arabic/English RTL rendering in chat content, instant Stop/interrupt generation, local custom instructions and memory, and sanitized print-to-PDF or Markdown exports.
+- **Safe in-chat code execution:** Runs HTML, SVG, and Canvas previews (standalone `css` blocks are not previewed) inside an opaque-origin `sandbox="allow-scripts allow-forms allow-modals"` iframe (without `allow-same-origin`, with fullscreen, restart, and pause controls) and executes JavaScript inside a `sandbox="allow-scripts"` Blob Web Worker with a 5-second infinite-loop timeout under an allowlisted Content Security Policy (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
+- **Arabic/English RTL-aware rendering and portable exports:** English UI chrome with per-block `dir="auto"` Arabic/English RTL rendering in chat content, instant Stop/interrupt generation, local custom instructions and memory, and sanitized print-to-PDF exports (with Markdown fallback).
 
 ## Screenshots
 
@@ -40,9 +40,9 @@ Built by [Adel Mohamed](https://github.com/Adel-dev-2001)
 
 - **Streaming Gemini chat:** Smooth SSE token streaming, Stop/interrupt button (`AbortController`), mid-stream message editing, and real error bubbles with Retry.
 - **Zero-config Gemini engine:** Parallel live model verification, 4-hour fingerprinted cache, escalating cooldowns (`65s -> 5m -> 20m`), and automatic daily quota reset at midnight Pacific Time.
-- **Live preview and JS runner:** Isolated HTML/CSS/SVG/Canvas preview sandbox (with a curated CDN allowlist) and a dedicated Blob Web Worker for JavaScript execution without `eval`.
-- **Conversation tools:** Searchable sidebar (`Ctrl+K` / `Cmd+K`), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB, up to 15 per message), context-aware tab titles, and sanitized PDF/Markdown exports.
-- **Defense-in-depth defaults:** Click-to-load deferral for remote HTTPS markdown images, isolated `syntax_*` storage resets that never touch other apps on the same origin, and an allowlisted CSP (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
+- **Live preview and JS runner:** Isolated HTML, SVG, and Canvas preview sandbox (standalone `css` blocks are not previewed; curated CDN allowlist) and a dedicated Blob Web Worker for JavaScript execution without `eval`.
+- **Conversation tools:** Searchable sidebar (`Ctrl+K` / `Cmd+K` when the sidebar is open), pinning, renaming, image attachments (PNG, JPEG, WebP, GIF up to 10 MB, up to 15 per message), context-aware tab titles, and sanitized print-to-PDF exports (with Markdown fallback).
+- **Defense-in-depth defaults:** Click-to-load deferral for remote HTTP(S) markdown images (`http://` is blocked by CSP `img-src`), isolated `syntax_*` storage resets that never touch other apps on the same origin, and an allowlisted CSP (limited defense-in-depth; see [SECURITY.md](SECURITY.md)).
 
 ## Architecture and Security
 

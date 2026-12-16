@@ -34,7 +34,7 @@ This Code of Conduct applies within all project spaces, including GitHub issues,
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainer via the repository's [GitHub profile](https://github.com/Adel-dev-2001) or private issue reporting channels. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainer via [GitHub Security Advisories](https://github.com/Adel-dev-2001/syntax/security/advisories) or the maintainer's [GitHub profile](https://github.com/Adel-dev-2001). All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 

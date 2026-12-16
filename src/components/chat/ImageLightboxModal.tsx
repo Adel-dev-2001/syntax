@@ -33,6 +33,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ imageUrl
         <img
           src={imageUrl}
           alt="Preview"
+          referrerPolicy="no-referrer"
           className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
         />
         <button

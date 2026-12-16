@@ -82,9 +82,9 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               className="w-6 h-6 transition-all duration-200 group-hover:opacity-0 group-hover:scale-75 absolute pointer-events-none drop-shadow-sm"
             />
             {/* Sidebar icon shown on hover */}
-            <div className="opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200 text-indigo-600 dark:text-indigo-400 pointer-events-none">
+            <span className="inline-flex items-center justify-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200 text-indigo-600 dark:text-indigo-400 pointer-events-none">
               <ModernSidebarOpenIcon className="w-4 h-4" />
-            </div>
+            </span>
           </button>
         )}
 

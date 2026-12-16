@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { MessageSquare, Settings, MoreHorizontal, Pin } from 'lucide-react';
 import { ChatSession } from '../types/chat';
 import { ConversationOptionsMenu } from './ConversationOptionsMenu';
@@ -42,6 +42,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [sessionToDelete, setSessionToDelete] = useState<ChatSession | null>(null);
+  const asideRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    el.toggleAttribute('inert', !isOpen);
+  }, [isOpen]);
 
   // Keyboard shortcut: Ctrl+K / Cmd+K to toggle conversation search when sidebar is visible
   React.useEffect(() => {
@@ -80,17 +87,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return (
       <div
         key={s.id}
-        onClick={() => {
-          onSelectSession(s.id);
-          if (window.innerWidth < 768) onClose();
-        }}
-        className={`group relative cursor-pointer px-2.5 py-2 rounded-xl flex items-center justify-between text-xs transition-colors ${
+        className={`group relative pr-1.5 rounded-xl flex items-center justify-between text-xs transition-colors ${
           isActive
             ? 'bg-zinc-200/70 dark:bg-white/[0.08] text-zinc-900 dark:text-white font-medium shadow-sm shadow-indigo-500/[0.04]'
             : 'hover:bg-zinc-200/50 dark:hover:bg-white/[0.04] text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
         }`}
       >
-        <div className="flex items-center gap-2 truncate flex-1 min-w-0 mr-1">
+        <button
+          type="button"
+          onClick={() => {
+            onSelectSession(s.id);
+            if (window.innerWidth < 768) onClose();
+          }}
+          className="flex items-center gap-2 truncate flex-1 min-w-0 pl-2.5 py-2 pr-1 text-left cursor-pointer rounded-xl focus:outline-none focus-visible:ring-1 focus-visible:ring-indigo-500"
+        >
           {isGenerating ? (
             <span
               className="relative flex h-2 w-2 flex-shrink-0 mx-0.5"
@@ -106,8 +116,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400 dark:text-zinc-500'}`}
             />
           )}
-          <span className="truncate">{s.title || 'New conversation'}</span>
-        </div>
+          <span className="truncate" dir="auto">
+            {s.title || 'New conversation'}
+          </span>
+        </button>
 
         {/* Chat Item Actions: Clean 3-dots Menu Button */}
         <div className="relative flex items-center">
@@ -157,6 +169,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Responsive collapsible sidebar */}
       <aside
+        ref={asideRef}
+        aria-label="Conversation sidebar"
+        aria-hidden={!isOpen || undefined}
         className={`fixed md:static top-0 bottom-0 left-0 bg-[#f8f8fb]/95 dark:bg-[#0c0d14]/95 backdrop-blur-2xl flex flex-col z-40 transition-all duration-300 ease-in-out overflow-hidden shadow-[2px_0_30px_rgba(99,102,241,0.06)] dark:shadow-[2px_0_35px_rgba(99,102,241,0.08)] ${
           isOpen
             ? 'w-64 translate-x-0 opacity-100'
@@ -241,12 +256,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="absolute -inset-0.5 rounded-2xl bg-gradient-to-r from-indigo-500/20 via-purple-500/15 to-cyan-500/15 dark:from-indigo-500/30 dark:via-purple-500/25 dark:to-cyan-400/20 blur-md opacity-45 group-hover/settings:opacity-100 transition-all duration-300 pointer-events-none" />
 
               <button
+                type="button"
                 onClick={onOpenSettings}
                 className="relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/85 dark:bg-[#161722]/90 backdrop-blur-md text-zinc-700 dark:text-zinc-200 text-xs font-medium shadow-sm shadow-indigo-500/[0.05] dark:shadow-black/40 hover:bg-white dark:hover:bg-[#1d1e2b] transition-all duration-200 cursor-pointer"
               >
-                <div className="flex items-center gap-2.5">
+                <span className="flex items-center gap-2.5">
                   <span className="font-medium">Settings</span>
-                </div>
+                </span>
                 <Settings className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-400 group-hover/settings:rotate-45 transition-transform duration-300" />
               </button>
             </div>

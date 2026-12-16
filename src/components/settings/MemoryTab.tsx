@@ -54,8 +54,9 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
             formData.memoryEnabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
           }`}
         >
-          <div
-            className={`w-5 h-5 rounded-full bg-white transition-transform ${
+          <span
+            aria-hidden="true"
+            className={`block w-5 h-5 rounded-full bg-white transition-transform ${
               formData.memoryEnabled ? 'translate-x-5' : 'translate-x-0'
             }`}
           />
@@ -63,12 +64,17 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
       </div>
 
       <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
-        <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
+        <label
+          htmlFor="new-memory-input"
+          className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block"
+        >
           Add knowledge item
-        </span>
+        </label>
         <div className="flex gap-2">
           <input
+            id="new-memory-input"
             type="text"
+            dir="auto"
             value={newMemoryText}
             onChange={(e) => setNewMemoryText(e.target.value)}
             onKeyDown={(e) => {
@@ -127,6 +133,8 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
                   <div className="flex-1 flex gap-2">
                     <input
                       type="text"
+                      aria-label="Edit knowledge item"
+                      dir="auto"
                       value={editingMemoryText}
                       onChange={(e) => setEditingMemoryText(e.target.value)}
                       onKeyDown={(e) => {
@@ -160,7 +168,10 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
                 ) : (
                   <>
                     <div className="flex-1 min-w-0">
-                      <p className="text-zinc-800 dark:text-zinc-200 leading-relaxed break-words">
+                      <p
+                        dir="auto"
+                        className="text-zinc-800 dark:text-zinc-200 leading-relaxed break-words"
+                      >
                         {item.text}
                       </p>
                       <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono mt-1 block">

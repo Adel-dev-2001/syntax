@@ -41,7 +41,10 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
         </div>
       </div>
 
-      <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
+      <nav
+        aria-label="Settings sections"
+        className="flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0"
+      >
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -56,7 +59,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-200/40 dark:hover:bg-white/[0.04]'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
                   className={`w-4 h-4 flex-shrink-0 ${
                     isActive
@@ -65,7 +68,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
                   }`}
                 />
                 <span className="truncate">{tab.label}</span>
-              </div>
+              </span>
 
               {tab.badge !== undefined && tab.badge > 0 && (
                 <span

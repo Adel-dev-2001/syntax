@@ -78,7 +78,7 @@ export async function exportConversationToPdf(session: ChatSession): Promise<voi
 
             ${imagesHtml}
 
-            <div style="font-size: 13px; line-height: 1.7; color: #1e293b; direction: auto; text-align: start; unicode-bidi: plaintext; user-select: text !important;">
+            <div dir="auto" style="font-size: 13px; line-height: 1.7; color: #1e293b; text-align: start; unicode-bidi: plaintext; user-select: text !important;">
               ${formattedBody}
             </div>
           </div>
@@ -163,8 +163,8 @@ export async function exportConversationToPdf(session: ChatSession): Promise<voi
       color: #0f172a;
       margin-top: 10px;
       margin-bottom: 4px;
-      direction: auto;
       text-align: start;
+      unicode-bidi: plaintext;
     }
 
     .meta-details {
@@ -204,7 +204,7 @@ export async function exportConversationToPdf(session: ChatSession): Promise<voi
       </div>
     </div>
 
-    <div class="doc-title">${safeTitleHtml}</div>
+    <div class="doc-title" dir="auto">${safeTitleHtml}</div>
     <div class="meta-details">
       <span><strong>Model:</strong> ${safeModelName}</span>
       <span>•</span>

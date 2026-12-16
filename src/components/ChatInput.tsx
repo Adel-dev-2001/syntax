@@ -190,6 +190,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             {/* File Input (Hidden) */}
             <input
               type="file"
+              aria-label="Attach images"
               ref={fileInputRef}
               onChange={handleFileSelect}
               accept="image/png,image/jpeg,image/webp,image/gif"
@@ -225,6 +226,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             <div className="flex-1 min-w-0 py-0.5">
               <textarea
                 ref={textareaRef}
+                aria-label="Message Syntax"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}

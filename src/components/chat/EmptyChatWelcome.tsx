@@ -74,17 +74,17 @@ export const EmptyChatWelcome: React.FC<EmptyChatWelcomeProps> = ({ onSelectProm
             onClick={() => onSelectPrompt(chip.prompt)}
             className="group p-3.5 rounded-2xl bg-white/80 dark:bg-[#14151e]/80 hover:bg-white dark:hover:bg-[#1b1c26] border border-zinc-200/80 dark:border-white/[0.08] hover:border-indigo-500/40 dark:hover:border-indigo-500/40 text-xs text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-all duration-200 flex items-center gap-3 shadow-sm hover:shadow-md hover:-translate-y-0.5"
           >
-            <div className="w-9 h-9 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/15 group-hover:bg-indigo-600 group-hover:text-white text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0 transition-colors shadow-sm">
+            <span className="w-9 h-9 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/15 group-hover:bg-indigo-600 group-hover:text-white text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0 transition-colors shadow-sm">
               <Icon className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold text-zinc-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+            </span>
+            <span className="block min-w-0 flex-1">
+              <span className="block font-semibold text-zinc-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                 {chip.label}
-              </div>
-              <div className="text-[10.5px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
+              </span>
+              <span className="block text-[10.5px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5">
                 {chip.category}
-              </div>
-            </div>
+              </span>
+            </span>
           </button>
         );
       })}

@@ -4,20 +4,20 @@ This document covers the internal engineering details of **Syntax**, including l
 
 ## 1. Model Discovery and Ranking
 
-Syntax does not hardcode a static model list. When you click **Test key**, or during throttled background sync (5-minute interval, 2-minute throttled window focus, browser reconnect, and daily quota reset), `src/services/gemini/discovery.ts` queries Google's `/v1beta/models` endpoint (up to 5 pages via `nextPageToken`, with in-flight calls deduplicated).
+Syntax discovers eligible models dynamically instead of relying on a static list (keeping only two unverified `SEED_MODELS` entries in `src/services/gemini/config.ts` as an initial fallback). When you click **Test key**, or during throttled background sync (5-minute interval, 2-minute throttled window focus, browser reconnect, and daily quota reset), `src/services/gemini/discovery.ts` queries Google's `/v1beta/models` endpoint (up to 5 pages via `nextPageToken`, with in-flight calls deduplicated).
 
-`src/services/gemini/modelCatalog.ts` filters out non-chat endpoints (image, video, audio, TTS, live/realtime, embedding, robotics, and custom tools) and ranks eligible `gemini-*` models (`2.0+` supporting `generateContent`) descending by:
+`src/services/gemini/modelCatalog.ts` filters out non-chat endpoints (image, `veo`/video, audio, TTS, live/realtime, embedding, robotics, and `custom`-segment tools) and ranks eligible `gemini-*` models (`2.0+` supporting `generateContent`) by:
 
-1. Version number (`major -> minor -> patch`).
-2. Release stability (stable aliases preferred over previews and dated snapshots).
-3. Same-version tier priority (`['pro', 'flash', 'flash-lite']`, and Gemini 4 elemental releases ordered Carbon, Argon, Neon, Hydrogen).
-4. Dynamic `-latest` aliases placed last.
+1. Dynamic `-latest` aliases placed last (primary sort key, so versioned models always rank ahead of `-latest` aliases).
+2. Version number (`major -> minor -> patch`).
+3. Release stability (stable aliases preferred over previews/`exp` and dated snapshots).
+4. Same-version tier priority (`['pro', 'flash', 'flash-lite']`, and elemental releases ordered Carbon, Argon, Neon, Hydrogen).
 
 ## 2. Parallel Live Probing and Cooldowns
 
 `src/services/gemini/probe.ts` verifies real access against Google's `generateContent` endpoint:
 
-1. **Auth fast-fail:** Probes the `#1` flagship candidate alone first so invalid keys (`401`/`403`) or unsupported regions (`400`) fail in a single request.
+1. **Auth fast-fail:** Probes the `#1` flagship candidate alone first so HTTP `401` responses, explicit invalid-key errors (`API key not valid` / `API_KEY_INVALID`), or unsupported-region `400` responses fail in a single request (generic `403` responses without invalid-key text are treated as unavailable for that model).
 2. **Parallel verification:** Probes up to 18 remaining versioned candidates in parallel in canonical highest-to-lowest order without guessing free-tier vs paid status from `#1` alone. Every model is evaluated strictly by Google's real response.
 3. **Adaptive probe timeouts:** Standard Flash and Flash-Lite models use a `7s` timeout (`PROBE_TIMEOUT_MS`), while large Gemini 4+ and Pro models get a `15s` timeout (`PROBE_LARGE_TIMEOUT_MS`) so cold-start reasoning models are not falsely dropped.
 4. **Lightweight probe payload:** Uses `maxOutputTokens: 16`, omits legacy `temperature`, and sends `thinkingLevel: 'low'` uniformly on Gemini 3+ and 4+ models (falling back cleanly to `maxOutputTokens: 32` without `thinkingConfig` if a model returns HTTP 400).
@@ -42,9 +42,9 @@ Syntax does not hardcode a static model list. When you click **Test key**, or du
 ## 4. Security and Sandbox Isolation
 
 - **Content Security Policy:** Defined in `index.html` as an allowlisted policy (limited defense-in-depth; see `SECURITY.md`). It omits `'unsafe-eval'` (blocking `eval` and `new Function`), blocks scripts from non-allowlisted third-party origins, and allows `blob:` Web Workers. Because inline previews and Gemini/preview fetches require `'unsafe-inline'`, `img-src https:`, and `connect-src https:`, CSP alone does not block outbound `https:` connections; Syntax itself includes no analytics or telemetry code.
-- **HTML/CSS/SVG/Canvas preview:** Rendered inside an opaque-origin `<iframe sandbox="allow-scripts allow-forms allow-modals">` (`src/components/codeblock/PreviewFrame.tsx` and `src/components/codeblock/sandboxHtml.ts`) without `allow-same-origin` or `allow-top-navigation`. In-chat `srcdoc` previews inherit the page CSP from `index.html`, whose `script-src` allowlist permits 7 CDN origins (`cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `cdn.tailwindcss.com`, `code.jquery.com`, `ajax.googleapis.com`, `esm.sh`), alongside `fonts.googleapis.com` and `fonts.gstatic.com` for stylesheets and fonts.
+- **HTML, SVG, and Canvas preview:** Rendered inside an opaque-origin `<iframe sandbox="allow-scripts allow-forms allow-modals">` (`src/components/codeblock/PreviewFrame.tsx` and `src/components/codeblock/sandboxHtml.ts`) without `allow-same-origin` or `allow-top-navigation` (standalone `css` blocks are not previewed). In-chat `srcdoc` previews inherit the page CSP from `index.html`, and the new-tab `blob:` wrapper embeds a matching CSP meta tag with `form-action 'none'`. The `script-src` allowlist permits 7 CDN origins (`cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `cdn.tailwindcss.com`, `code.jquery.com`, `ajax.googleapis.com`, `esm.sh`), alongside `fonts.googleapis.com` and `fonts.gstatic.com` for stylesheets and fonts.
 - **JavaScript runner:** Executes user snippets inside a hidden `sandbox="allow-scripts"` iframe that spawns an isolated `blob:` Web Worker (`src/components/codeblock/useSandboxRunner.ts` and `src/components/codeblock/sandboxHtml.ts`) with a 5-second watchdog termination timer so infinite loops never freeze the UI thread.
-- **Markdown and PDF export:** Remote `https://` markdown images are deferred behind an explicit click-to-load prompt (`referrerPolicy="no-referrer"`). Print-to-PDF builds sanitized HTML inside a hidden iframe with its own restrictive CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:;`) in `src/services/pdfExportService.ts` and `src/services/pdf/markdownToPrintHtml.ts`, omitting remote image URLs and external font `@import` rules.
+- **Markdown and PDF export:** Remote HTTP(S) markdown images are deferred behind an explicit click-to-load prompt (`referrerPolicy="no-referrer"`, with `http://` images blocked by CSP `img-src`). Print-to-PDF builds sanitized HTML inside a hidden iframe with its own restrictive CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:;`) in `src/services/pdfExportService.ts` and `src/services/pdf/markdownToPrintHtml.ts`, omitting remote image URLs and external font `@import` rules.
 - **Storage isolation:** All browser storage keys use the `syntax_*` prefix (`src/services/storageKeys.ts`). Clear history and Factory reset remove only `syntax_*` keys and never call `localStorage.clear()`.
 
 ## 5. Quality Gates and CI

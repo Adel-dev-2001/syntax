@@ -11,15 +11,20 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ formData, setF
     <div className="space-y-4 animate-fade-in">
       <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-2.5 shadow-sm">
         <div>
-          <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
+          <label
+            htmlFor="custom-system-prompt"
+            className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block"
+          >
             System guidelines &amp; formatting
-          </span>
+          </label>
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
             Optional custom rules and formatting style appended to Syntax&apos;s default
             instructions
           </span>
         </div>
         <textarea
+          id="custom-system-prompt"
+          dir="auto"
           value={formData.customSystemPrompt}
           onChange={(e) => {
             const val = e.target.value;
@@ -33,14 +38,19 @@ export const InstructionsTab: React.FC<InstructionsTabProps> = ({ formData, setF
 
       <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-2.5 shadow-sm">
         <div>
-          <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
+          <label
+            htmlFor="user-background-profile"
+            className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block"
+          >
             User background profile
-          </span>
+          </label>
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
             What context should Syntax keep in mind about you?
           </span>
         </div>
         <textarea
+          id="user-background-profile"
+          dir="auto"
           value={formData.userCustomInstructions ?? ''}
           onChange={(e) => {
             const val = e.target.value;

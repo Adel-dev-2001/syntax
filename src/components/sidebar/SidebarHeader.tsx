@@ -83,6 +83,8 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
           />
           <input
             type="text"
+            aria-label="Search chats"
+            dir="auto"
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
             placeholder="Search chats..."
@@ -109,10 +111,10 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
         onClick={onNewChat}
         className="relative w-full flex items-center justify-between py-2 px-3 rounded-xl bg-white/85 dark:bg-[#161722]/90 hover:bg-white dark:hover:bg-[#1d1f2d] text-zinc-800 dark:text-zinc-100 text-xs font-medium shadow-sm shadow-indigo-500/[0.04] dark:shadow-black/30 transition-all cursor-pointer"
       >
-        <div className="flex items-center gap-2">
+        <span className="flex items-center gap-2">
           <Plus className="w-4 h-4 text-indigo-600 dark:text-indigo-400 group-hover/newchat:scale-110 transition-transform" />
           <span className="font-semibold">New chat</span>
-        </div>
+        </span>
       </button>
     </div>
   </div>

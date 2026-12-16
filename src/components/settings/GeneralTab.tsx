@@ -100,9 +100,12 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
       <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block">
+            <label
+              htmlFor="gemini-api-key-input"
+              className="font-semibold text-zinc-900 dark:text-zinc-100 text-xs block"
+            >
               Google Gemini API key
-            </span>
+            </label>
             <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
               Direct client-side connection to Google AI Studio
             </span>
@@ -111,7 +114,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             <a
               href="https://aistudio.google.com/usage"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-1 text-[11px] font-medium whitespace-nowrap transition-colors"
               title="Open Google AI Studio usage and quota monitor"
             >
@@ -121,7 +124,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             <a
               href="https://aistudio.google.com/app/apikey"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1 text-[11px] font-medium whitespace-nowrap transition-colors"
             >
               <span>Get API key</span>
@@ -132,6 +135,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
 
         <div className="relative">
           <input
+            id="gemini-api-key-input"
             type={showKeyPassword ? 'text' : 'password'}
             value={formData.apiKey}
             onChange={(e) => {

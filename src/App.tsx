@@ -175,8 +175,10 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#fafafa] dark:bg-[#0c0d12] text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200 relative selection:bg-indigo-500/20">
+      <a href="#main-content" className="sr-only focus:not-sr-only skip-to-content">
+        Skip to content
+      </a>
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[850px] max-w-full h-[420px] bg-gradient-to-b from-indigo-500/15 via-purple-500/10 to-transparent blur-[140px] pointer-events-none -z-0 dark:from-indigo-500/20 dark:via-purple-500/15" />
       <div className="absolute top-1/3 left-10 w-[450px] h-[350px] bg-gradient-to-tr from-cyan-500/10 via-indigo-500/5 to-transparent blur-[120px] pointer-events-none -z-0 dark:from-cyan-500/15 dark:via-indigo-500/10" />
       <div className="absolute bottom-10 left-1/2 -translate-x-1/2 w-[700px] h-[260px] bg-gradient-to-t from-indigo-500/15 via-purple-500/10 to-transparent blur-[110px] pointer-events-none -z-0 dark:from-indigo-500/20 dark:via-purple-500/15" />
@@ -228,54 +230,56 @@ export const App: React.FC = () => {
           syncError={syncError}
           onOpenSettings={() => setSettingsOpen(true)}
         />
-
-        <div
-          ref={scrollContainerRef}
-          onScroll={handleFeedScroll}
-          className="flex-1 overflow-y-auto relative"
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 flex flex-col min-h-0 min-w-0 relative outline-none"
         >
-          {displayMessages.length === 0 ? (
-            <EmptyChatWelcome onSelectPrompt={(prompt) => void handleSendMessage(prompt)} />
-          ) : (
-            <div className="pb-6">
-              {displayMessages.map((msg) => (
-                <ChatMessage
-                  key={msg.id}
-                  message={msg}
-                  availableModels={availableModels}
-                  onImageClick={(url) => setLightboxImage(url)}
-                  onEditMessage={handleEditMessage}
-                  onRetry={msg.error ? () => void handleRetryMessage(msg.id) : undefined}
-                />
-              ))}
-
-              {isCurrentChatThinking && <ThinkingIndicator />}
-              <div ref={messagesEndRef} />
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleFeedScroll}
+            className="flex-1 overflow-y-auto relative"
+          >
+            {displayMessages.length === 0 ? (
+              <EmptyChatWelcome onSelectPrompt={(prompt) => void handleSendMessage(prompt)} />
+            ) : (
+              <div className="pb-6">
+                {displayMessages.map((msg) => (
+                  <ChatMessage
+                    key={msg.id}
+                    message={msg}
+                    availableModels={availableModels}
+                    onImageClick={(url) => setLightboxImage(url)}
+                    onEditMessage={handleEditMessage}
+                    onRetry={msg.error ? () => void handleRetryMessage(msg.id) : undefined}
+                  />
+                ))}
+                {isCurrentChatThinking && <ThinkingIndicator />}
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+          </div>
+          {showScrollBottom && displayMessages.length > 0 && (
+            <div className="absolute bottom-[108px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 animate-fade-in pointer-events-auto">
+              <button
+                type="button"
+                onClick={scrollToBottom}
+                className="w-9 h-9 rounded-full bg-white/95 dark:bg-[#1a1b26]/95 backdrop-blur-xl border border-zinc-300/80 dark:border-white/15 shadow-xl shadow-black/10 dark:shadow-black/50 text-zinc-700 dark:text-zinc-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:scale-110 active:scale-95 transition-all duration-200 hover:ring-4 hover:ring-indigo-500/20 hover:border-indigo-500/50 hover:shadow-indigo-500/15 flex items-center justify-center cursor-pointer group"
+                title="Scroll to bottom"
+                aria-label="Scroll to bottom"
+              >
+                <ArrowDown className="w-4 h-4 transition-transform duration-200 group-hover:translate-y-0.5 group-hover:scale-110 text-zinc-600 dark:text-zinc-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+              </button>
             </div>
           )}
-        </div>
-
-        {showScrollBottom && displayMessages.length > 0 && (
-          <div className="absolute bottom-[108px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 animate-fade-in pointer-events-auto">
-            <button
-              onClick={scrollToBottom}
-              className="w-9 h-9 rounded-full bg-white/95 dark:bg-[#1a1b26]/95 backdrop-blur-xl border border-zinc-300/80 dark:border-white/15 shadow-xl shadow-black/10 dark:shadow-black/50 text-zinc-700 dark:text-zinc-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:scale-110 active:scale-95 transition-all duration-200 hover:ring-4 hover:ring-indigo-500/20 hover:border-indigo-500/50 hover:shadow-indigo-500/15 flex items-center justify-center cursor-pointer group"
-              title="Scroll to bottom"
-            >
-              <ArrowDown className="w-4 h-4 transition-transform duration-200 group-hover:translate-y-0.5 group-hover:scale-110 text-zinc-600 dark:text-zinc-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
-            </button>
-          </div>
-        )}
-
-        <ChatInput
-          onSendMessage={handleSendMessage}
-          onStopGenerating={handleStopGenerating}
-          isLoading={isCurrentChatLoading}
-        />
+          <ChatInput
+            onSendMessage={handleSendMessage}
+            onStopGenerating={handleStopGenerating}
+            isLoading={isCurrentChatLoading}
+          />
+        </main>
       </div>
-
       <ImageLightboxModal imageUrl={lightboxImage} onClose={() => setLightboxImage(null)} />
-
       <SettingsModal
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -327,13 +331,11 @@ export const App: React.FC = () => {
           resetAllSessionsState();
         }}
       />
-
       <DeleteChatModal
         session={sessionToDeleteModal}
         onCancel={() => setSessionToDeleteModal(null)}
         onConfirm={handleDeleteSession}
       />
-
       <RenameModal
         isOpen={Boolean(sessionToRename)}
         initialTitle={sessionToRename?.title || ''}

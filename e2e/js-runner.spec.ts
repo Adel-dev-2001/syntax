@@ -29,7 +29,7 @@ async function runSnippetInChat(page: Page, snippet: string) {
     .fill('Execute snippet');
   await page.getByTitle('Send message').click();
 
-  const runButton = page.getByRole('button', { name: 'Run' });
+  const runButton = page.getByRole('button', { name: 'Run', exact: true });
   await expect(runButton).toBeVisible();
   await runButton.click();
 }
@@ -128,7 +128,7 @@ test.describe('JavaScript worker runner under production CSP', () => {
       .fill('Run infinite loop');
     await page.getByTitle('Send message').click();
 
-    const runButton = page.getByRole('button', { name: 'Run' });
+    const runButton = page.getByRole('button', { name: 'Run', exact: true });
     await expect(runButton).toBeVisible();
 
     const startedAt = Date.now();

@@ -226,7 +226,7 @@ test.describe('Privacy, storage, RTL, image-only persistence, and exports', () =
 
     await page.getByTitle('Options').first().click({ force: true });
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     const download = await downloadPromise;
 
     const suggestedName = download.suggestedFilename();
@@ -308,7 +308,7 @@ test.describe('Privacy, storage, RTL, image-only persistence, and exports', () =
     ).toBeVisible();
 
     await page.getByTitle('Options').first().click({ force: true });
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
 
     await expect(page.getByText(/Exporting PDF|PDF exported/i).first()).toBeVisible();
     await expect

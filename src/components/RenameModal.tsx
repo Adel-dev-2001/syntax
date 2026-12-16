@@ -91,6 +91,8 @@ export const RenameModal: React.FC<RenameModalProps> = ({
             <input
               ref={inputRef}
               type="text"
+              aria-label="Conversation title"
+              dir="auto"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Conversation title..."

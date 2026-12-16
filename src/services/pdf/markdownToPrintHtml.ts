@@ -75,15 +75,15 @@ export function formatMarkdownToHtml(content: string): string {
   // Headings
   text = text.replace(
     /^### (.*$)/gim,
-    '<h3 style="font-size: 14.5px; font-weight: 700; color: #0f172a; margin: 12px 0 6px 0; direction: auto;">$1</h3>'
+    '<h3 dir="auto" style="font-size: 14.5px; font-weight: 700; color: #0f172a; margin: 12px 0 6px 0;">$1</h3>'
   );
   text = text.replace(
     /^## (.*$)/gim,
-    '<h2 style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 14px 0 6px 0; direction: auto;">$1</h2>'
+    '<h2 dir="auto" style="font-size: 16px; font-weight: 700; color: #0f172a; margin: 14px 0 6px 0;">$1</h2>'
   );
   text = text.replace(
     /^# (.*$)/gim,
-    '<h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 16px 0 8px 0; direction: auto;">$1</h1>'
+    '<h1 dir="auto" style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 16px 0 8px 0;">$1</h1>'
   );
 
   // Replace external markdown image links with text references instead of loading remote assets.
@@ -106,11 +106,8 @@ export function formatMarkdownToHtml(content: string): string {
   text = text.replace(/\*([^*\n]+)\*/g, '<em style="color: #334155;">$1</em>');
 
   // List items grouped by contiguous blocks (- or *) and numbered items
-  text = text.replace(/^\s*[-*]\s+(.*$)/gim, '<li style="margin: 4px 0; direction: auto;">$1</li>');
-  text = text.replace(
-    /^\s*\d+\.\s+(.*$)/gim,
-    '<li style="margin: 4px 0; direction: auto;">$1</li>'
-  );
+  text = text.replace(/^\s*[-*]\s+(.*$)/gim, '<li dir="auto" style="margin: 4px 0;">$1</li>');
+  text = text.replace(/^\s*\d+\.\s+(.*$)/gim, '<li dir="auto" style="margin: 4px 0;">$1</li>');
   text = text.replace(
     /((?:<li[^>]*>[^\n]*<\/li>\r?\n?)+)/g,
     '<ul style="margin: 6px 0 6px 18px; padding-left: 8px;">$1</ul>'

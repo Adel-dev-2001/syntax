@@ -70,6 +70,7 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
           <div className="w-full max-w-[92%] sm:max-w-[86%] md:max-w-[82%] min-w-0 rounded-2xl bg-[#f4f5f8] dark:bg-[#23242e] border border-indigo-500/25 dark:border-indigo-400/20 shadow-xl shadow-black/10 dark:shadow-[0_8px_30px_rgba(0,0,0,0.5)] p-3.5 sm:p-4 transition-all duration-150">
             <textarea
               ref={editTextareaRef}
+              aria-label="Edit message"
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               onKeyDown={(e) => {

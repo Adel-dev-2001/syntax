@@ -28,13 +28,32 @@ Built by [Adel Mohamed](https://github.com/Adel-dev-2001)
 
 ## Screenshots
 
-| Light Workspace                                                         | Dark Workspace                                                        |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| ![Syntax light mode welcome screen](docs/screenshots/welcome-light.jpg) | ![Syntax dark mode welcome screen](docs/screenshots/welcome-dark.jpg) |
-
-| In-Chat Code Generation                                                                                    | Interactive Sandboxed Live Preview                                                                            |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| ![Syntax generating HTML5 Nokia Snake code with Live App toggle](docs/screenshots/chat-code-workspace.jpg) | ![Interactive Nokia Snake game running inside Syntax preview sandbox](docs/screenshots/live-html-preview.png) |
+<table align="center">
+  <tr>
+    <th align="center">Light Workspace</th>
+    <th align="center">Dark Workspace</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/welcome-light.jpg" alt="Syntax light mode welcome screen" width="400" /></td>
+    <td align="center"><img src="docs/screenshots/welcome-dark.jpg" alt="Syntax dark mode welcome screen" width="400" /></td>
+  </tr>
+  <tr>
+    <th align="center">In-Chat Code Generation</th>
+    <th align="center">Interactive Sandboxed Live Preview</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/chat-code-workspace.jpg" alt="Syntax generating HTML5 Nokia 3310 Snake code with Live App toggle" width="400" /></td>
+    <td align="center"><img src="docs/screenshots/live-html-preview.jpg" alt="Interactive Nokia 3310 Snake game running inside Syntax preview sandbox" width="400" /></td>
+  </tr>
+  <tr>
+    <th align="center">API Key Privacy Defaults</th>
+    <th align="center">Live Model Verification</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/settings-setup.png" alt="Syntax Settings with Remember key disabled by default and no key saved" width="400" /></td>
+    <td align="center"><img src="docs/screenshots/settings-connected.png" alt="Syntax Settings showing verified Gemini 4 Helium engine and standby failover" width="400" /></td>
+  </tr>
+</table>
 
 ## Key Features
 

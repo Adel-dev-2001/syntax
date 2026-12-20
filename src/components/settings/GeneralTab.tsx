@@ -71,6 +71,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
             type="button"
+            aria-pressed={currentTheme !== 'dark'}
             onClick={() => onSelectTheme('light')}
             className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
               currentTheme !== 'dark'
@@ -78,12 +79,13 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                 : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/10'
             }`}
           >
-            <Sun className="w-4 h-4 text-amber-500" />
+            <Sun aria-hidden="true" className="w-4 h-4 text-amber-500" />
             <span>Light (default)</span>
           </button>
 
           <button
             type="button"
+            aria-pressed={currentTheme === 'dark'}
             onClick={() => onSelectTheme('dark')}
             className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
               currentTheme === 'dark'
@@ -91,7 +93,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
                 : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-200 dark:hover:bg-white/10'
             }`}
           >
-            <Moon className="w-4 h-4 text-indigo-400" />
+            <Moon aria-hidden="true" className="w-4 h-4 text-indigo-400" />
             <span>Dark mode</span>
           </button>
         </div>
@@ -119,7 +121,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               title="Open Google AI Studio usage and quota monitor"
             >
               <span>Usage</span>
-              <ExternalLink className="w-3 h-3 flex-shrink-0" />
+              <ExternalLink aria-hidden="true" className="w-3 h-3 flex-shrink-0" />
             </a>
             <a
               href="https://aistudio.google.com/app/apikey"
@@ -128,7 +130,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center gap-1 text-[11px] font-medium whitespace-nowrap transition-colors"
             >
               <span>Get API key</span>
-              <ExternalLink className="w-3 h-3 flex-shrink-0" />
+              <ExternalLink aria-hidden="true" className="w-3 h-3 flex-shrink-0" />
             </a>
           </div>
         </div>
@@ -148,11 +150,17 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
           />
           <button
             type="button"
+            aria-label={showKeyPassword ? 'Hide key' : 'Show key'}
+            aria-pressed={showKeyPassword}
             onClick={() => setShowKeyPassword(!showKeyPassword)}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-0.5"
             title={showKeyPassword ? 'Hide key' : 'Show key'}
           >
-            {showKeyPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {showKeyPassword ? (
+              <EyeOff aria-hidden="true" className="w-3.5 h-3.5" />
+            ) : (
+              <Eye aria-hidden="true" className="w-3.5 h-3.5" />
+            )}
           </button>
         </div>
 
@@ -190,17 +198,17 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
           >
             {testStatus === 'testing' ? (
               <>
-                <RefreshCw className="w-3 h-3 animate-spin text-white" />
+                <RefreshCw aria-hidden="true" className="w-3 h-3 animate-spin text-white" />
                 <span className="text-white font-semibold">Testing...</span>
               </>
             ) : testStatus === 'success' ? (
               <>
-                <Check className="w-3 h-3" />
+                <Check aria-hidden="true" className="w-3 h-3" />
                 <span>Connected</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-3 h-3" />
+                <Sparkles aria-hidden="true" className="w-3 h-3" />
                 <span>Test key</span>
               </>
             )}
@@ -213,19 +221,25 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
             className="h-8 px-3.5 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200/80 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-500/20 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
             title="Clear or remove saved API key"
           >
-            <Trash2 className="w-3 h-3" />
+            <Trash2 aria-hidden="true" className="w-3 h-3" />
             <span>Delete key</span>
           </button>
         </div>
 
         {testStatus === 'success' && (
-          <div className="text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1.5 pt-1.5 font-medium">
-            <Check className="w-3.5 h-3.5 flex-shrink-0" />
+          <div
+            role="status"
+            className="text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1.5 pt-1.5 font-medium"
+          >
+            <Check aria-hidden="true" className="w-3.5 h-3.5 flex-shrink-0" />
             <span>{testMessage}</span>
           </div>
         )}
         {testStatus === 'error' && (
-          <div className="text-red-600 dark:text-red-400 text-xs font-medium leading-relaxed bg-red-500/10 p-2.5 rounded-xl border border-red-500/20">
+          <div
+            role="alert"
+            className="text-red-600 dark:text-red-400 text-xs font-medium leading-relaxed bg-red-500/10 p-2.5 rounded-xl border border-red-500/20"
+          >
             {testMessage}
           </div>
         )}

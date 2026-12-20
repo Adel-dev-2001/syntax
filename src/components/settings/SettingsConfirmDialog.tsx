@@ -27,7 +27,7 @@ export const SettingsConfirmDialog: React.FC<SettingsConfirmDialogProps> = ({
     >
       <div className="flex items-start gap-3">
         <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200/70 dark:border-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center flex-shrink-0">
-          <Trash2 className="w-4 h-4" />
+          <Trash2 aria-hidden="true" className="w-4 h-4" />
         </div>
         <div className="space-y-1">
           <h3 className="text-sm font-bold text-zinc-900 dark:text-white tracking-tight">
@@ -39,7 +39,7 @@ export const SettingsConfirmDialog: React.FC<SettingsConfirmDialogProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-white/[0.06]">
+      <div className="flex items-center justify-end gap-2 pt-2">
         <button
           type="button"
           onClick={onDismiss}

@@ -20,7 +20,6 @@ export interface ChatMessage {
   latencyMs?: number;
   tokensEstimated?: number;
   images?: string[];
-  personaId?: string;
   error?: boolean;
   errorKind?: GeminiErrorKind;
   interruptedReason?: string;
@@ -34,8 +33,6 @@ export interface ChatSession {
   updatedAt: number;
   messages: ChatMessage[];
   model: string;
-  // Legacy optional field preserved for stored session compatibility.
-  personaId?: string;
   systemPrompt?: string;
   isPinned?: boolean;
 }
@@ -68,7 +65,6 @@ export interface AppSettings {
   selectedModel: string;
   temperature: number;
   customSystemPrompt: string;
-  selectedPersonaId?: string;
   streamResponse: boolean;
   memoryEnabled?: boolean;
   memoryItems?: MemoryItem[];

@@ -63,7 +63,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-sm">
-              <Pencil className="w-3.5 h-3.5" />
+              <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-zinc-900 dark:text-white tracking-tight">
@@ -81,7 +81,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
             title="Close (Esc)"
             className="w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center justify-center transition-colors cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
         </div>
 

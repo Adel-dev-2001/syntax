@@ -90,7 +90,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
       {isSyncingInitialModels ? (
         <div className="p-3.5 rounded-xl bg-indigo-500/5 dark:bg-indigo-500/10 border border-indigo-500/20 flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0">
-            <RefreshCw className="w-4 h-4 animate-spin" />
+            <RefreshCw aria-hidden="true" className="w-4 h-4 animate-spin" />
           </div>
           <div className="min-w-0">
             <div className="font-semibold text-xs text-zinc-900 dark:text-white">
@@ -104,7 +104,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
       ) : isOfflineUnverified ? (
         <div className="p-3.5 rounded-xl bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/20 flex items-start gap-3">
           <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-            <WifiOff className="w-4 h-4" />
+            <WifiOff aria-hidden="true" className="w-4 h-4" />
           </div>
           <div className="min-w-0 space-y-0.5">
             <div className="font-semibold text-xs text-zinc-900 dark:text-white">
@@ -119,7 +119,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
       ) : isSyncFailureUnverified ? (
         <div className="p-3.5 rounded-xl bg-red-500/5 dark:bg-red-500/10 border border-red-500/20 flex items-start gap-3">
           <div className="w-8 h-8 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center flex-shrink-0">
-            <AlertCircle className="w-4 h-4" />
+            <AlertCircle aria-hidden="true" className="w-4 h-4" />
           </div>
           <div className="min-w-0 space-y-0.5">
             <div className="font-semibold text-xs text-zinc-900 dark:text-white">
@@ -135,7 +135,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
       ) : !showModelStatus || !activeObj ? (
         <div className="p-3.5 rounded-xl bg-white dark:bg-[#121216] border border-dashed border-zinc-300 dark:border-white/10 text-center space-y-1">
           <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300 font-medium">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+            <Sparkles aria-hidden="true" className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
             <span>
               {isUntestedEditedKey
                 ? 'API key updated - click "Test key" to connect'
@@ -163,7 +163,7 @@ export const ModelRoutingCard: React.FC<ModelRoutingCardProps> = ({
                       : 'bg-emerald-500/10 text-emerald-500'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Sparkles aria-hidden="true" className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <div className="font-semibold text-xs text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">

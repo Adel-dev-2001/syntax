@@ -43,7 +43,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ imageUrl
           title="Close (Esc)"
           className="absolute top-3 right-3 p-2 rounded-full bg-black/80 text-white hover:bg-zinc-800 cursor-pointer"
         >
-          <X className="w-5 h-5" />
+          <X aria-hidden="true" className="w-5 h-5" />
         </button>
       </div>
     </div>

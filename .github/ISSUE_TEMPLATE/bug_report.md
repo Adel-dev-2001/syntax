@@ -22,7 +22,7 @@ What you expected to happen instead.
 
 ## Environment
 
-- Browser and version: (e.g., Chrome 131, Firefox 133, Safari 18)
+- Browser and version: (e.g., Chrome, Firefox, Safari)
 - OS: (e.g., Windows 11, macOS, Linux)
 - Key tier: (Free tier / Paid tier / No key)
 

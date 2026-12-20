@@ -13,7 +13,7 @@ interface UseChatNotificationsParams {
 
 /**
  * Synchronizes active model state silently after background failover or recovery and
- * surfaces only actionable alerts (safety filters or full quota exhaustion).
+ * surfaces actionable safety filter alerts.
  */
 export function useChatNotifications({
   availableModelsRef: _availableModelsRef,
@@ -26,13 +26,7 @@ export function useChatNotifications({
 
   return useCallback(
     (response: GeminiChatResponse) => {
-      if (response.isAllQuotaExhausted) {
-        addToast(
-          'quota',
-          'Google AI quota exceeded',
-          'All available models for your API key reached their rate limit (429). Limits recover every minute (RPM) and daily at midnight Pacific Time (PT).'
-        );
-      } else if (response.isSafetyBlocked) {
+      if (response.isSafetyBlocked) {
         addToast(
           'warning',
           'Safety filter triggered',

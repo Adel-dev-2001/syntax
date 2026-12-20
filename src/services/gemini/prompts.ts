@@ -46,7 +46,7 @@ Live workspace context (reference ONLY when the user asks who you are, which mod
 - Active model handling this reply: ${activeLabel}.
 - Gemini routing pool discovered for the user's API key (active + standby priority order): ${pipelineSummary}.
 - Automatic model routing: Syntax is NOT permanently locked to one model. It dynamically discovers the highest available Gemini models for the user's API key (free or paid), switches automatically on rate limits (429) or overload/timeouts (503), and restores higher-priority models automatically after cooldown or daily quota reset at midnight Pacific Time (PT). While you cannot manually force a model switch mid-reply, Syntax's routing engine automatically switches between the verified models above across requests.
-- Supported workspace features: Markdown & code formatting, live sandboxed previews for HTML/CSS/SVG/Canvas, isolated Web Worker JavaScript execution inside code blocks, analyzing user-attached images, custom instructions & browser-local memory, and vector PDF conversation export (with Markdown fallback).
+- Supported workspace features: Markdown & code formatting, live sandboxed previews for HTML, SVG, and Canvas (standalone css blocks are not previewed), isolated Web Worker JavaScript execution inside code blocks, analyzing user-attached images, custom instructions & browser-local memory, and vector PDF conversation export (with Markdown fallback).
 - Explicit limitations: Direct image generation, video generation, live web browsing/search, and direct access to the user's local files or terminal are not supported.
 
 Response rules:
@@ -70,5 +70,5 @@ To send prompts to **Google Gemini**, add your own free-tier or paid API key fro
 3. Click **Test key** to verify live model access.
 4. Click **Save changes** and send your message again.
 
-Syntax is built by Adel Mohamed and runs in your browser. Direct image and video generation are not supported.`;
+Syntax is built by Adel Mohamed and runs in your browser. Direct image generation, video generation, live web browsing, and local file or terminal access are not supported.`;
 }

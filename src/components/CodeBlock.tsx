@@ -97,12 +97,18 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
   }, [activeTab, refreshKey, isInteractiveApp, isFullscreen]);
 
   useEffect(() => {
+    if (!isFullscreen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsFullscreen(false);
         setIsPaused(false);
       }
     };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullscreen]);
+
+  useEffect(() => {
     const handleMessage = (e: MessageEvent) => {
       const fromInline =
         iframeRef.current?.contentWindow && e.source === iframeRef.current.contentWindow;
@@ -119,10 +125,8 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('message', handleMessage);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('message', handleMessage);
     };
   }, []);
@@ -197,9 +201,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
       const durationMs = Math.round((performance.now() - startTime) * 10) / 10;
       setOutput({
         text:
-          result.logs.length > 0
-            ? result.logs.join('\n')
-            : '[Code executed successfully with exit code 0]',
+          result.logs.length > 0 ? result.logs.join('\n') : '[Execution completed with no output]',
         isError: result.isError,
         durationMs,
       });
@@ -277,14 +279,14 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, isStreamin
               aria-hidden="true"
             >
               {code.split('\n').map((_, i) => (
-                <span key={i} className="leading-relaxed">
+                <span key={i} className="h-[21px] leading-[21px]">
                   {i + 1}
                 </span>
               ))}
             </div>
 
-            <pre className="flex-1 font-mono font-normal overflow-visible m-0 p-0 text-[13px]">
-              <code className="block leading-relaxed">{code}</code>
+            <pre className="flex-1 font-mono font-normal overflow-visible m-0 p-0 text-[13px] leading-[21px]">
+              <code className="block leading-[21px]">{code}</code>
             </pre>
           </div>
         </div>

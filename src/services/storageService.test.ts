@@ -114,7 +114,6 @@ describe('storageKeys and StorageService security isolation', () => {
       createdAt: 1700000000000,
       updatedAt: 1700000000000,
       model: 'gemini-2.5-flash',
-      personaId: 'syntax-coder',
       messages: [
         {
           id: 'm1',
@@ -147,7 +146,6 @@ describe('storageKeys and StorageService security isolation', () => {
         createdAt: 1000,
         updatedAt: 2000,
         model: 'gemini-2.5-flash',
-        personaId: 'syntax-coder',
         messages: [
           { id: 'm1', role: 'user', content: 'Hello', timestamp: 1000 },
           { id: 'm2', role: 'assistant', content: 'Error bubble', timestamp: 1500, error: true },
@@ -166,7 +164,7 @@ describe('storageKeys and StorageService security isolation', () => {
     StorageService.saveSettings({
       ...DEFAULT_SETTINGS,
       apiKey: 'AIzaKeepMyKey1234',
-      userCustomInstructions: 'Senior systems engineer',
+      userCustomInstructions: 'Prefer concise code explanations',
     });
     StorageService.saveSessions([
       {
@@ -175,7 +173,6 @@ describe('storageKeys and StorageService security isolation', () => {
         createdAt: 1000,
         updatedAt: 1000,
         model: 'gemini-2.5-flash',
-        personaId: 'syntax-coder',
         messages: [{ id: 'm1', role: 'user', content: 'Hi', timestamp: 1000 }],
       },
     ]);
@@ -186,7 +183,9 @@ describe('storageKeys and StorageService security isolation', () => {
     expect(StorageService.getSessions()).toEqual([]);
     expect(StorageService.getActiveSessionId()).toBeNull();
     expect(StorageService.getSettings().apiKey).toBe('AIzaKeepMyKey1234');
-    expect(StorageService.getSettings().userCustomInstructions).toBe('Senior systems engineer');
+    expect(StorageService.getSettings().userCustomInstructions).toBe(
+      'Prefer concise code explanations'
+    );
   });
 
   it('reports actual message model or Local onboarding in export headers instead of stale session fallback', () => {
@@ -196,7 +195,6 @@ describe('storageKeys and StorageService security isolation', () => {
       createdAt: 1000,
       updatedAt: 1000,
       model: 'gemini-2.5-flash',
-      personaId: 'syntax-coder',
       messages: [
         { id: 'u1', role: 'user', content: 'Hi', timestamp: 1000 },
         {

@@ -158,7 +158,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     <div className="w-full max-w-3xl mx-auto px-4 pb-4">
       {/* File Size / Limit Error Alert */}
       {fileError && (
-        <div className="mb-2 px-4 py-2 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-300 text-xs flex items-center justify-between gap-2 animate-fade-in">
+        <div
+          role="alert"
+          className="mb-2 px-4 py-2 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-600 dark:text-red-300 text-xs flex items-center justify-between gap-2 animate-fade-in"
+        >
           <span>{fileError}</span>
           <button
             type="button"
@@ -167,7 +170,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             title="Dismiss"
             className="text-red-500 hover:text-red-700 dark:hover:text-white flex-shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
+            <X aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -219,7 +222,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   : `Attach images (up to ${MAX_IMAGES_PER_MESSAGE} per message)`
               }
             >
-              <Paperclip className="w-4 h-4" />
+              <Paperclip aria-hidden="true" className="w-4 h-4" />
             </button>
 
             {/* Center: Prompt Textarea */}
@@ -247,13 +250,14 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   aria-label="Stop generating"
                   title="Stop generating"
                 >
-                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <Square aria-hidden="true" className="w-3.5 h-3.5 fill-current" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleSend}
                   disabled={!canSend}
+                  aria-label="Send message"
                   className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
                     canSend
                       ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/25 active:scale-95 dark:bg-white dark:text-black dark:hover:bg-zinc-200 scale-100'
@@ -261,7 +265,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   }`}
                   title="Send message"
                 >
-                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                  <ArrowUp aria-hidden="true" className="w-4 h-4 stroke-[2.5]" />
                 </button>
               )}
             </div>

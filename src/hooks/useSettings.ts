@@ -72,7 +72,6 @@ export function useSettings() {
   return {
     settings,
     settingsRef,
-    setSettingsDirectly: setSettings,
     setAndPersistSettings,
     handleSetTheme,
     handleToggleTheme,

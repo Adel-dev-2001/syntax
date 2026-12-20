@@ -146,7 +146,10 @@ export const MessageImageSlider: React.FC<MessageImageSliderProps> = ({
       {/* Compact slider header with image count and navigation arrows */}
       <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-zinc-300/60 dark:border-white/10">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">
-          <ImageIcon className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 flex-shrink-0" />
+          <ImageIcon
+            aria-hidden="true"
+            className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 flex-shrink-0"
+          />
           <span>{images.length} images</span>
         </div>
 
@@ -163,7 +166,7 @@ export const MessageImageSlider: React.FC<MessageImageSliderProps> = ({
                 : 'text-zinc-300 dark:text-zinc-600 cursor-not-allowed'
             }`}
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
 
           <button
@@ -178,7 +181,7 @@ export const MessageImageSlider: React.FC<MessageImageSliderProps> = ({
                 : 'text-zinc-300 dark:text-zinc-600 cursor-not-allowed'
             }`}
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

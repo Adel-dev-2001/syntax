@@ -96,7 +96,7 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
                 : 'bg-zinc-200 dark:bg-white/5 text-zinc-400 dark:text-zinc-500 cursor-not-allowed'
             }`}
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Add</span>
           </button>
         </div>
@@ -183,18 +183,20 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onStartEditMemory(item)}
+                        aria-label="Edit knowledge item"
                         className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                         title="Edit"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteMemory(item.id)}
+                        aria-label="Delete knowledge item"
                         className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-red-500"
                         title="Delete"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </>

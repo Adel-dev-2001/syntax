@@ -41,7 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </h1>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
               Syntax encountered an unexpected error while rendering the interface. Your saved chats
-              and settings in local storage remain intact.
+              and settings in browser storage remain intact.
             </p>
             {this.state.errorMessage && (
               <pre className="text-[11px] font-mono bg-zinc-100 dark:bg-black/40 p-3 rounded-xl overflow-x-auto text-red-600 dark:text-red-400">

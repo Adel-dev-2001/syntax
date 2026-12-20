@@ -14,11 +14,11 @@ const SAMPLE_CHIPS = [
       'Write an optimized in-place QuickSort in modern C++ with step-by-step Big-O time and space complexity derivation.',
   },
   {
-    label: 'Distributed consensus and Raft',
-    category: 'Fault-tolerant systems architecture',
+    label: 'Interactive HTML5 canvas demo',
+    category: 'Live sandboxed preview',
     icon: Sparkles,
     prompt:
-      'Explain the Raft consensus algorithm with leader election and log replication principles.',
+      'Build a minimal interactive bouncing-ball canvas animation in a single HTML file with play and pause controls.',
   },
   {
     label: 'React component architecture',
@@ -28,11 +28,11 @@ const SAMPLE_CHIPS = [
       'Design a responsive React component with custom hooks, caching, and isolated state in TypeScript.',
   },
   {
-    label: 'Computer science research topics',
-    category: 'Systems and distributed computing',
+    label: 'Algorithm study guide',
+    category: 'Arrays, trees, and Big-O basics',
     icon: GraduationCap,
     prompt:
-      'What are key research topics in algorithms, distributed consensus, and systems engineering?',
+      'Summarize essential data structures and algorithms (arrays, hash maps, trees, BFS/DFS) with Big-O complexity tables.',
   },
 ];
 
@@ -71,11 +71,12 @@ export const EmptyChatWelcome: React.FC<EmptyChatWelcomeProps> = ({ onSelectProm
         return (
           <button
             key={idx}
+            type="button"
             onClick={() => onSelectPrompt(chip.prompt)}
             className="group p-3.5 rounded-2xl bg-white/80 dark:bg-[#14151e]/80 hover:bg-white dark:hover:bg-[#1b1c26] border border-zinc-200/80 dark:border-white/[0.08] hover:border-indigo-500/40 dark:hover:border-indigo-500/40 text-xs text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-all duration-200 flex items-center gap-3 shadow-sm hover:shadow-md hover:-translate-y-0.5"
           >
             <span className="w-9 h-9 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/15 group-hover:bg-indigo-600 group-hover:text-white text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0 transition-colors shadow-sm">
-              <Icon className="w-4 h-4" />
+              <Icon aria-hidden="true" className="w-4 h-4" />
             </span>
             <span className="block min-w-0 flex-1">
               <span className="block font-semibold text-zinc-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">

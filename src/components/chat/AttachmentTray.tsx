@@ -124,7 +124,10 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
       {/* Header: Count indicator, limit badge, scroll controls, Clear all */}
       <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-200/70 dark:border-white/[0.07] px-0.5">
         <div className="flex items-center gap-2 min-w-0">
-          <ImageIcon className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 flex-shrink-0" />
+          <ImageIcon
+            aria-hidden="true"
+            className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 flex-shrink-0"
+          />
           <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200 tabular-nums whitespace-nowrap">
             {images.length} / {maxImages} {imageLabel}
           </span>
@@ -148,7 +151,7 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
                 : 'text-zinc-300 dark:text-zinc-600 cursor-not-allowed'
             }`}
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
 
           <button
@@ -163,7 +166,7 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
                 : 'text-zinc-300 dark:text-zinc-600 cursor-not-allowed'
             }`}
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
 
           <span className="mx-1 h-3.5 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true" />
@@ -214,7 +217,7 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
               title={`Remove image ${i + 1}`}
               className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 text-white hover:bg-red-500 transition-colors flex items-center justify-center shadow-sm cursor-pointer"
             >
-              <X className="w-3 h-3" />
+              <X aria-hidden="true" className="w-3 h-3" />
             </button>
           </div>
         ))}

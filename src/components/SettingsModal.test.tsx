@@ -44,7 +44,7 @@ describe('SettingsModal honesty, key persistence default, and safe reset control
     expect(screen.getByText(/Live model verification did not confirm/i)).toBeInTheDocument();
   });
 
-  it('triggers Clear history cleanly without triggering full reset and isolates syntax_ keys on Reset data', () => {
+  it('triggers Clear history cleanly without triggering full reset or touching foreign storage keys', () => {
     localStorage.setItem(STORAGE_KEYS.SESSIONS, '[{"id":"1"}]');
     localStorage.setItem('foreign_app_key', 'stay_intact');
 

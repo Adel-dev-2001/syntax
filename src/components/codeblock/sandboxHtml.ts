@@ -1,7 +1,7 @@
 import { JS_RUNNER_TIMEOUT_MS, SANDBOX_MESSAGE_TYPES } from './constants';
 import { buildPauseInterceptorScript } from './pauseInterceptorScript';
 
-export function escapeHtmlAttr(value: string): string {
+function escapeHtmlAttr(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')

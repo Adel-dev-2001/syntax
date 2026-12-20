@@ -3,17 +3,13 @@ import { MessageSquare, Settings, MoreHorizontal, Pin } from 'lucide-react';
 import { ChatSession } from '../types/chat';
 import { ConversationOptionsMenu } from './ConversationOptionsMenu';
 import { SidebarHeader } from './sidebar/SidebarHeader';
-import { DeleteChatModal } from './chat/DeleteChatModal';
-
-export { ModernSidebarCloseIcon } from './sidebar/SidebarHeader';
 
 interface SidebarProps {
   sessions: ChatSession[];
   activeSessionId: string | null;
   onSelectSession: (id: string) => void;
   onNewSession: () => void;
-  onDeleteSession: (id: string) => void;
-  onRequestDeleteSession?: (session: ChatSession) => void;
+  onRequestDeleteSession: (session: ChatSession) => void;
   onRenameSession?: (id: string) => void;
   onExportPdf?: (session: ChatSession) => void;
   onTogglePin?: (sessionId: string) => void;
@@ -28,7 +24,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeSessionId,
   onSelectSession,
   onNewSession,
-  onDeleteSession,
   onRequestDeleteSession,
   onRenameSession,
   onExportPdf,
@@ -41,7 +36,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [sessionToDelete, setSessionToDelete] = useState<ChatSession | null>(null);
   const asideRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -95,6 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         <button
           type="button"
+          aria-current={isActive ? 'true' : undefined}
           onClick={() => {
             onSelectSession(s.id);
             if (window.innerWidth < 768) onClose();
@@ -110,9 +105,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
             </span>
           ) : s.isPinned ? (
-            <Pin className="w-3.5 h-3.5 flex-shrink-0 text-amber-500 fill-amber-500/20" />
+            <Pin
+              aria-hidden="true"
+              className="w-3.5 h-3.5 flex-shrink-0 text-amber-500 fill-amber-500/20"
+            />
           ) : (
             <MessageSquare
+              aria-hidden="true"
               className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400 dark:text-zinc-500'}`}
             />
           )}
@@ -136,8 +135,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }`}
             title="Options"
             aria-label="Conversation options"
+            aria-haspopup="menu"
+            aria-expanded={openMenuId === s.id}
           >
-            <MoreHorizontal className="w-3.5 h-3.5" />
+            <MoreHorizontal aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
 
           <ConversationOptionsMenu
@@ -147,9 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onTogglePin={onTogglePin ? () => onTogglePin(s.id) : undefined}
             onRenameChat={onRenameSession ? () => onRenameSession(s.id) : undefined}
             onExportPdf={onExportPdf ? () => onExportPdf(s) : undefined}
-            onDeleteChat={() =>
-              onRequestDeleteSession ? onRequestDeleteSession(s) : setSessionToDelete(s)
-            }
+            onDeleteChat={() => onRequestDeleteSession(s)}
             align="sidebar-item"
           />
         </div>
@@ -162,6 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile Backdrop */}
       {isOpen && (
         <div
+          aria-hidden="true"
           className="fixed inset-0 bg-black/40 backdrop-blur-sm z-30 md:hidden"
           onClick={onClose}
         />
@@ -211,7 +211,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <div className="mb-3 space-y-0.5">
                       <div className="px-2.5 py-1 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider flex items-center justify-between">
                         <span className="flex items-center gap-1.5">
-                          <Pin className="w-3 h-3 text-amber-500" />
+                          <Pin aria-hidden="true" className="w-3 h-3 text-amber-500" />
                           <span>Pinned</span>
                         </span>
                         {searchQuery && !hasRecent && (
@@ -263,18 +263,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="flex items-center gap-2.5">
                   <span className="font-medium">Settings</span>
                 </span>
-                <Settings className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-400 group-hover/settings:rotate-45 transition-transform duration-300" />
+                <Settings
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-400 group-hover/settings:rotate-45 transition-transform duration-300"
+                />
               </button>
             </div>
           </div>
         </div>
       </aside>
-
-      <DeleteChatModal
-        session={sessionToDelete}
-        onCancel={() => setSessionToDelete(null)}
-        onConfirm={onDeleteSession}
-      />
     </>
   );
 };

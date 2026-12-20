@@ -95,7 +95,6 @@ export interface GeminiChatResponse {
   estimatedTokens: number;
   switchedFrom?: string;
   switchedReason?: 'quota' | 'overload' | 'deprecated' | 'recovered';
-  isAllQuotaExhausted?: boolean;
   isSafetyBlocked?: boolean;
   usedLocalOnboarding?: boolean;
 }

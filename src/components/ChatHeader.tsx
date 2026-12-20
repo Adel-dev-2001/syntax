@@ -4,10 +4,9 @@ import { getCachedAvailableModels } from '../services/geminiApi';
 import { GeminiModelInfo, ModelSyncError } from '../types/chat';
 
 // Minimalist sidebar expand icon
-export const ModernSidebarOpenIcon: React.FC<{ className?: string }> = ({
-  className = 'w-4 h-4',
-}) => (
+const ModernSidebarOpenIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
+    aria-hidden="true"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -66,19 +65,23 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
   return (
     <header className="h-14 bg-white/40 dark:bg-[#0c0d12]/40 backdrop-blur-md px-3.5 flex items-center justify-between z-20 transition-all select-none shadow-[0_4px_25px_rgba(99,102,241,0.03)] dark:shadow-[0_4px_25px_rgba(99,102,241,0.05)]">
-      {/* Left: Model Selector & Sidebar Toggle (Only visible when sidebar is collapsed) */}
+      {/* Left: Sidebar Toggle (when collapsed) and Active Model Status */}
       <div className="flex items-center gap-1.5 min-w-0">
         {!sidebarOpen && (
           /* When closed: shows logo by default; on hover, smoothly morphs into sidebar toggle icon */
           <button
+            type="button"
             onClick={onToggleSidebar}
+            aria-label="Open sidebar"
+            aria-expanded={sidebarOpen}
             className="group relative p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all flex items-center justify-center w-9 h-9"
             title="Open sidebar"
           >
             {/* Logo shown by default */}
             <img
               src="./favicon.svg"
-              alt="Syntax"
+              alt=""
+              aria-hidden="true"
               className="w-6 h-6 transition-all duration-200 group-hover:opacity-0 group-hover:scale-75 absolute pointer-events-none drop-shadow-sm"
             />
             {/* Sidebar icon shown on hover */}
@@ -88,7 +91,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           </button>
         )}
 
-        {/* Model Indicator: Shows "Not active" when no API key, or Auto-Selected Active Model when connected */}
+        {/* Model Indicator: Shows status (Not active, Connecting, Offline, Key error, or active model) */}
         {!hasLiveModels ? (
           <button
             type="button"
@@ -158,14 +161,17 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       <div className="flex items-center gap-1.5 flex-shrink-0">
         {/* Theme Toggle Button (Light/Dark Mode) */}
         <button
+          type="button"
           onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-pressed={theme === 'dark'}
           className="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
           title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {theme === 'dark' ? (
-            <Sun className="w-4 h-4 text-amber-400" />
+            <Sun aria-hidden="true" className="w-4 h-4 text-amber-400" />
           ) : (
-            <Moon className="w-4 h-4 text-zinc-700" />
+            <Moon aria-hidden="true" className="w-4 h-4 text-zinc-700" />
           )}
         </button>
       </div>

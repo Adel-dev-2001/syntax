@@ -10,6 +10,12 @@
     border-color: rgba(255, 255, 255, 0.08);
   }
 
+  /* Hide native Edge/IE password reveal/clear icons so only our toggle shows */
+  input[type='password']::-ms-reveal,
+  input[type='password']::-ms-clear {
+    display: none;
+  }
+
   /* Custom scrollbar styling */
   ::-webkit-scrollbar {
     width: 6px;

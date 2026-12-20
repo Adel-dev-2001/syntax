@@ -24,10 +24,8 @@ function renderSvgToPng(svg, width, outFile) {
 }
 
 function createAppIconSvg({ size = 512, starScale = 0.72, bgColor = '#0c0d12' } = {}) {
-  const starSize = 100 * starScale;
   const tx = (size - size * starScale) / 2;
   const factor = (size * starScale) / 100;
-  void starSize;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">
   <defs>

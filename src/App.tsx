@@ -31,10 +31,8 @@ import { ArrowDown } from 'lucide-react';
 export const App: React.FC = () => {
   const { toasts, addToast, dismissToast } = useToasts();
   useOnlineStatus(addToast);
-
   const { settings, settingsRef, setAndPersistSettings, handleSetTheme, handleToggleTheme } =
     useSettings();
-
   const {
     sessions,
     setSessions,
@@ -54,7 +52,6 @@ export const App: React.FC = () => {
     handleCloseSidebar,
     resetAllSessionsState,
   } = useSessions(addToast);
-
   const {
     availableModels,
     setAvailableModels,
@@ -69,7 +66,6 @@ export const App: React.FC = () => {
     setAndPersistSettings,
     addToast,
   });
-
   useQuotaResetMonitor({
     apiKey: settings.apiKey,
     availableModelsRef,
@@ -189,7 +185,6 @@ export const App: React.FC = () => {
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
-        onDeleteSession={handleDeleteSession}
         onRequestDeleteSession={setSessionToDeleteModal}
         onRenameSession={handleRenameSessionById}
         onExportPdf={async (session) => {
@@ -244,6 +239,7 @@ export const App: React.FC = () => {
               <EmptyChatWelcome onSelectPrompt={(prompt) => void handleSendMessage(prompt)} />
             ) : (
               <div className="pb-6">
+                <h1 className="sr-only">{activeSession?.title || 'Syntax chat'}</h1>
                 {displayMessages.map((msg) => (
                   <ChatMessage
                     key={msg.id}
@@ -268,7 +264,10 @@ export const App: React.FC = () => {
                 title="Scroll to bottom"
                 aria-label="Scroll to bottom"
               >
-                <ArrowDown className="w-4 h-4 transition-transform duration-200 group-hover:translate-y-0.5 group-hover:scale-110 text-zinc-600 dark:text-zinc-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+                <ArrowDown
+                  aria-hidden="true"
+                  className="w-4 h-4 transition-transform duration-200 group-hover:translate-y-0.5 group-hover:scale-110 text-zinc-600 dark:text-zinc-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                />
               </button>
             </div>
           )}

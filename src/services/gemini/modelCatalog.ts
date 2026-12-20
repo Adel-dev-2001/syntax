@@ -128,7 +128,7 @@ function formatDisplayName(id: string, apiDisplayName?: string): string {
   }
   return id
     .split('-')
-    .map((seg) => (seg === 'tts' ? 'TTS' : seg.charAt(0).toUpperCase() + seg.slice(1)))
+    .map((seg) => seg.charAt(0).toUpperCase() + seg.slice(1))
     .join(' ');
 }
 

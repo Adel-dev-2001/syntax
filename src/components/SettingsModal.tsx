@@ -80,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   });
 
   const tabs: SettingsTabItem[] = [
-    { id: 'general', label: 'General & API', sublabel: 'Model, theme & keys', icon: Sliders },
+    { id: 'general', label: 'General & API', sublabel: 'Model, theme & key', icon: Sliders },
     {
       id: 'instructions',
       label: 'Instructions',
@@ -119,7 +119,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           tabs={tabs}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          hasApiKey={Boolean(formData.apiKey.trim())}
+          hasApiKey={Boolean(settings.apiKey.trim())}
         />
 
         <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#141418]">
@@ -136,10 +136,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close settings"
               className="w-8 h-8 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white flex items-center justify-center transition-colors"
               title="Close (Esc)"
             >
-              <X className="w-4 h-4" />
+              <X aria-hidden="true" className="w-4 h-4" />
             </button>
           </div>
 
@@ -196,7 +197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          <div className="p-4 px-6 border-t border-zinc-200 dark:border-white/[0.06] bg-zinc-50/50 dark:bg-[#16161b]/50 flex items-center justify-end gap-2.5">
+          <div className="p-4 px-6 bg-zinc-50/50 dark:bg-[#16161b]/50 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}

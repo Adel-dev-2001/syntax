@@ -13,7 +13,7 @@ describe('App boot smoke test', () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
-  it('renders cleanly in default state without crashing and keeps fixed title', () => {
+  it('renders cleanly in default state without crashing and shows default welcome title', () => {
     render(<App />);
     expect(screen.getByText(/Where should we begin\?/i)).toBeInTheDocument();
     expect(document.title).toBe('Syntax');

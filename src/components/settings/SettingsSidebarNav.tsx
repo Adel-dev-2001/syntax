@@ -31,7 +31,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
     <div>
       <div className="flex items-center gap-2.5 px-2 py-2 mb-3">
         <div className="w-7 h-7 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm">
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles aria-hidden="true" className="w-3.5 h-3.5" />
         </div>
         <div>
           <h2 className="text-xs font-semibold text-zinc-900 dark:text-white tracking-tight">
@@ -52,6 +52,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
             <button
               key={tab.id}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTab(tab.id)}
               className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all flex-shrink-0 md:w-full text-left ${
                 isActive
@@ -61,6 +62,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
+                  aria-hidden="true"
                   className={`w-4 h-4 flex-shrink-0 ${
                     isActive
                       ? 'text-indigo-600 dark:text-indigo-400'

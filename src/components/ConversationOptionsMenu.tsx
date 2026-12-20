@@ -64,7 +64,7 @@ export const ConversationOptionsMenu: React.FC<ConversationOptionsMenuProps> = (
     <div
       ref={menuRef}
       onClick={(e) => e.stopPropagation()}
-      className={`${positionClasses} w-36 rounded-2xl bg-white/95 dark:bg-[#1c1c22]/95 backdrop-blur-2xl border border-zinc-200/90 dark:border-white/10 shadow-2xl p-1.5 text-xs select-none animate-fade-in divide-y divide-zinc-100 dark:divide-white/[0.06]`}
+      className={`${positionClasses} w-36 rounded-2xl bg-white/95 dark:bg-[#1c1c22]/95 backdrop-blur-2xl border border-zinc-200/90 dark:border-white/10 shadow-2xl p-1.5 text-xs select-none animate-fade-in`}
     >
       <div className="py-0.5 space-y-0.5">
         {onTogglePin && (
@@ -78,12 +78,12 @@ export const ConversationOptionsMenu: React.FC<ConversationOptionsMenuProps> = (
           >
             {isPinned ? (
               <>
-                <PinOff className="w-3.5 h-3.5 text-zinc-400" />
+                <PinOff aria-hidden="true" className="w-3.5 h-3.5 text-zinc-400" />
                 <span className="font-medium text-xs">Unpin</span>
               </>
             ) : (
               <>
-                <Pin className="w-3.5 h-3.5 text-amber-500" />
+                <Pin aria-hidden="true" className="w-3.5 h-3.5 text-amber-500" />
                 <span className="font-medium text-xs">Pin</span>
               </>
             )}
@@ -99,7 +99,7 @@ export const ConversationOptionsMenu: React.FC<ConversationOptionsMenuProps> = (
             }}
             className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-700 dark:text-zinc-200 flex items-center gap-2.5 transition-colors"
           >
-            <Pencil className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+            <Pencil aria-hidden="true" className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
             <span className="font-medium text-xs">Rename</span>
           </button>
         )}
@@ -113,7 +113,10 @@ export const ConversationOptionsMenu: React.FC<ConversationOptionsMenuProps> = (
             }}
             className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-500/10 text-zinc-700 dark:text-zinc-200 flex items-center gap-2.5 transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <Download
+              aria-hidden="true"
+              className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"
+            />
             <span className="font-medium text-xs">Export</span>
           </button>
         )}
@@ -129,7 +132,7 @@ export const ConversationOptionsMenu: React.FC<ConversationOptionsMenuProps> = (
             }}
             className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-500/10 text-red-600 dark:text-red-400 flex items-center gap-2.5 transition-colors"
           >
-            <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
+            <Trash2 aria-hidden="true" className="w-3.5 h-3.5 flex-shrink-0" />
             <span className="font-medium text-xs">Delete</span>
           </button>
         </div>

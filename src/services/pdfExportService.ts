@@ -20,7 +20,7 @@ export async function exportConversationToPdf(session: ChatSession): Promise<voi
   const safeTitleHtml = escapeHtml(rawTitle);
   const safeFileTitle =
     rawTitle
-      .replace(/[^a-zA-Z0-9_\u0600-\u06FF\s-]/g, '')
+      .replace(/[^\p{L}\p{N}_\s-]/gu, '')
       .trim()
       .replace(/\s+/g, '_') || 'Syntax_Conversation';
 

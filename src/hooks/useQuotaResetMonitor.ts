@@ -54,7 +54,11 @@ export function useQuotaResetMonitor({
             Boolean(targetModel && isModelInCooldown(targetModel.id));
 
           clearAllModelCooldowns();
-          clearVerifiedModelsCache();
+          // On initial mount with a key, useModelSync already bypasses the stale ptDay cache;
+          // avoid clearing mid-flight and bumping cacheEpoch while that fresh scan runs.
+          if (!hasApiKey) {
+            clearVerifiedModelsCache();
+          }
           safeStorage.set(STORAGE_KEYS.LAST_PT_DAY, currentPtDay, 'local');
           lastPtDayRef.current = currentPtDay;
 

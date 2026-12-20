@@ -87,7 +87,7 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
               autoFocus
               dir="auto"
             />
-            <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-zinc-200/70 dark:border-white/[0.07]">
+            <div className="flex items-center justify-between gap-2 mt-2.5 pt-2">
               <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
                 Shift+Enter for new line
               </span>
@@ -143,18 +143,22 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
           <button
             type="button"
             onClick={onCopy}
+            aria-label={copied ? 'Copied' : 'Copy prompt'}
             className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors flex items-center gap-1 text-[11px] whitespace-nowrap cursor-pointer"
             title="Copy prompt"
           >
             {copied ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+                <Check
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"
+                />
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
                   Copied
                 </span>
               </>
             ) : (
-              <Copy className="w-3.5 h-3.5" />
+              <Copy aria-hidden="true" className="w-3.5 h-3.5" />
             )}
           </button>
 
@@ -165,10 +169,11 @@ export const UserMessageBubble: React.FC<UserMessageBubbleProps> = ({
                 setEditText(message.content);
                 setIsEditing(true);
               }}
+              aria-label="Edit message"
               className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
               title="Edit message"
             >
-              <Pencil className="w-3.5 h-3.5" />
+              <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
           )}
         </div>

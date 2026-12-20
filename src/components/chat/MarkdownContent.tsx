@@ -103,14 +103,20 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
         key={key}
         className="my-3 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-white/10 max-w-lg shadow-sm"
       >
-        <img
-          src={src}
-          alt={altText}
-          referrerPolicy="no-referrer"
-          className="w-full h-auto max-h-[360px] object-cover cursor-pointer hover:opacity-95 transition-opacity"
+        <button
+          type="button"
           onClick={() => onImageClick?.(src)}
-          onError={() => setFailedImages((prev) => ({ ...prev, [src]: true }))}
-        />
+          aria-label={altText ? `View image: ${altText}` : 'View image'}
+          className="block w-full p-0 border-0 bg-transparent cursor-pointer hover:opacity-95 transition-opacity"
+        >
+          <img
+            src={src}
+            alt={altText}
+            referrerPolicy="no-referrer"
+            className="w-full h-auto max-h-[360px] object-cover block"
+            onError={() => setFailedImages((prev) => ({ ...prev, [src]: true }))}
+          />
+        </button>
         {caption && (
           <div className="p-2 text-[11px] text-zinc-500 text-center bg-zinc-50 dark:bg-black/20">
             {caption}
@@ -155,7 +161,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
                 }
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
               >
-                <ImageIcon className="w-3.5 h-3.5 text-indigo-500" />
+                <ImageIcon aria-hidden="true" className="w-3.5 h-3.5 text-indigo-500" />
                 <span>Load external image from {externalUrl.hostname}</span>
               </button>
             </div>

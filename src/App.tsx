@@ -170,7 +170,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#fafafa] dark:bg-[#0c0d12] text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200 relative selection:bg-indigo-500/20">
+    <div className="fixed inset-0 flex h-screen supports-[height:100dvh]:h-[100dvh] w-full overflow-hidden bg-[#fafafa] dark:bg-[#0c0d12] text-zinc-900 dark:text-zinc-100 font-sans transition-colors duration-200 selection:bg-indigo-500/20">
       <a href="#main-content" className="sr-only focus:not-sr-only skip-to-content">
         Skip to content
       </a>
@@ -211,7 +211,7 @@ export const App: React.FC = () => {
         loadingSessionIds={loadingSessionIds}
       />
 
-      <div className="flex-1 flex flex-col h-full min-w-0 relative transition-all duration-300 z-10">
+      <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 relative transition-all duration-300 z-10">
         <ChatHeader
           currentModel={settings.selectedModel}
           sidebarOpen={sidebarOpen}
@@ -233,7 +233,7 @@ export const App: React.FC = () => {
           <div
             ref={scrollContainerRef}
             onScroll={handleFeedScroll}
-            className="flex-1 overflow-y-auto relative"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain relative"
           >
             {displayMessages.length === 0 ? (
               <EmptyChatWelcome onSelectPrompt={(prompt) => void handleSendMessage(prompt)} />
@@ -256,7 +256,7 @@ export const App: React.FC = () => {
             )}
           </div>
           {showScrollBottom && displayMessages.length > 0 && (
-            <div className="absolute bottom-[108px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 animate-fade-in pointer-events-auto">
+            <div className="absolute bottom-[104px] sm:bottom-[116px] left-1/2 -translate-x-1/2 z-30 animate-fade-in pointer-events-auto">
               <button
                 type="button"
                 onClick={scrollToBottom}

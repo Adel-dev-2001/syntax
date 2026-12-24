@@ -22,7 +22,7 @@ export const SettingsConfirmDialog: React.FC<SettingsConfirmDialogProps> = ({
     onClick={onDismiss}
   >
     <div
-      className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#181922] border border-zinc-200/90 dark:border-white/10 shadow-2xl p-5 space-y-4 animate-slide-up text-left"
+      className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#181922] border border-zinc-200/90 dark:border-white/10 shadow-2xl p-5 space-y-4 animate-slide-up text-left"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-start gap-3">

@@ -122,7 +122,7 @@ export const AttachmentTray: React.FC<AttachmentTrayProps> = ({
       aria-label="Attached images tray"
     >
       {/* Header: Count indicator, limit badge, scroll controls, Clear all */}
-      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-200/70 dark:border-white/[0.07] px-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-zinc-200/70 dark:border-white/[0.07] px-0.5">
         <div className="flex items-center gap-2 min-w-0">
           <ImageIcon
             aria-hidden="true"

@@ -27,9 +27,9 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
   onSelectTab,
   hasApiKey,
 }) => (
-  <div className="w-full md:w-60 bg-zinc-50 dark:bg-[#101013] border-b md:border-b-0 md:border-r border-zinc-200 dark:border-white/[0.06] p-3 sm:p-4 flex flex-col justify-between flex-shrink-0">
+  <div className="w-full md:w-60 bg-zinc-50 dark:bg-[#101013] border-b md:border-b-0 md:border-r border-zinc-200 dark:border-white/[0.06] p-2.5 sm:p-4 flex flex-col justify-between flex-shrink-0">
     <div>
-      <div className="flex items-center gap-2.5 px-2 py-2 mb-3">
+      <div className="flex items-center gap-2.5 px-1.5 py-1 md:px-2 md:py-2 mb-2 md:mb-3">
         <div className="w-7 h-7 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm">
           <Sparkles aria-hidden="true" className="w-3.5 h-3.5" />
         </div>
@@ -43,7 +43,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
 
       <nav
         aria-label="Settings sections"
-        className="flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0"
+        className="grid grid-cols-2 gap-1.5 md:flex md:flex-col md:gap-1"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -54,7 +54,7 @@ export const SettingsSidebarNav: React.FC<SettingsSidebarNavProps> = ({
               type="button"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTab(tab.id)}
-              className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all flex-shrink-0 md:w-full text-left ${
+              className={`flex items-center justify-between px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl text-[11.5px] md:text-xs font-medium transition-all min-w-0 md:w-full text-left ${
                 isActive
                   ? 'bg-zinc-200/80 dark:bg-white/[0.1] text-zinc-900 dark:text-white shadow-sm border border-zinc-300/70 dark:border-white/10'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-200/40 dark:hover:bg-white/[0.04]'

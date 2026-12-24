@@ -32,10 +32,25 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [images, setImages] = useState<string[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isWrappedMultiLine, setIsWrappedMultiLine] = useState(false);
+  const [isCompactPlaceholder, setIsCompactPlaceholder] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 639px)').matches
+  );
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const batchVersionRef = useRef(0);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const syncCompact = () => setIsCompactPlaceholder(mq.matches);
+    syncCompact();
+    mq.addEventListener('change', syncCompact);
+    return () => mq.removeEventListener('change', syncCompact);
+  }, []);
 
   // Auto resize textarea smoothly and detect soft-wrapped multi-line content
   useEffect(() => {
@@ -51,7 +66,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     resizeTextarea();
     window.addEventListener('resize', resizeTextarea);
     return () => window.removeEventListener('resize', resizeTextarea);
-  }, [input]);
+  }, [input, isCompactPlaceholder]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -155,7 +170,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const isMultiLine = isWrappedMultiLine || input.includes('\n');
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 pb-4">
+    <div className="flex-shrink-0 w-full max-w-3xl mx-auto px-3 sm:px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4">
       {/* File Size / Limit Error Alert */}
       {fileError && (
         <div
@@ -234,9 +249,13 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 dir="auto"
-                placeholder="Message Syntax, ask a question, or analyze code..."
+                placeholder={
+                  isCompactPlaceholder
+                    ? 'Message Syntax...'
+                    : 'Message Syntax, ask a question, or analyze code...'
+                }
                 rows={1}
-                className="w-full bg-transparent text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 px-2.5 py-1.5 text-[14.5px] outline-none resize-none leading-relaxed max-h-[160px] align-middle block"
+                className="w-full bg-transparent text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 px-2 sm:px-2.5 py-1.5 text-base sm:text-[14.5px] outline-none resize-none leading-relaxed max-h-[160px] align-middle block"
               />
             </div>
 
@@ -273,7 +292,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         </div>
       </div>
 
-      <div className="mt-2 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+      <div className="mt-1.5 sm:mt-2 text-center text-[10.5px] sm:text-[11px] text-zinc-400 dark:text-zinc-500">
         Syntax can make mistakes. Verify important information.
       </div>
     </div>

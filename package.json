@@ -1,7 +1,7 @@
 {
   "name": "syntax",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "description": "Syntax is a free, client-side AI chat and developer workspace powered by Google Gemini. Bring your own API key. Chats are stored in your browser.",
   "author": "Adel Mohamed",

@@ -178,7 +178,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             : 'w-0 -translate-x-full md:translate-x-0 md:w-0 opacity-0 pointer-events-none'
         }`}
       >
-        <div className="w-64 min-w-[256px] flex flex-col h-full">
+        <div className="w-64 min-w-[256px] flex flex-col h-full min-h-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           <SidebarHeader
             showSearch={showSearch}
             searchQuery={searchQuery}
@@ -257,7 +257,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               <button
                 type="button"
-                onClick={onOpenSettings}
+                onClick={() => {
+                  onOpenSettings();
+                  if (window.innerWidth < 768) onClose();
+                }}
                 className="relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/85 dark:bg-[#161722]/90 backdrop-blur-md text-zinc-700 dark:text-zinc-200 text-xs font-medium shadow-sm shadow-indigo-500/[0.05] dark:shadow-black/40 hover:bg-white dark:hover:bg-[#1d1e2b] transition-all duration-200 cursor-pointer"
               >
                 <span className="flex items-center gap-2.5">

@@ -29,12 +29,12 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ imageUrl
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
       onClick={onClose}
     >
-      <div className="relative max-w-4xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+      <div className="relative max-w-4xl max-h-[90dvh]" onClick={(e) => e.stopPropagation()}>
         <img
           src={imageUrl}
           alt="Preview"
           referrerPolicy="no-referrer"
-          className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+          className="max-w-full max-h-[85dvh] object-contain rounded-xl shadow-2xl"
         />
         <button
           type="button"

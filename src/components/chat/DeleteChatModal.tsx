@@ -35,7 +35,7 @@ export const DeleteChatModal: React.FC<DeleteChatModalProps> = ({
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1a1b24] border border-zinc-200/80 dark:border-white/10 shadow-2xl p-5 space-y-4 animate-slide-up text-left"
+        className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#1a1b24] border border-zinc-200/80 dark:border-white/10 shadow-2xl p-5 space-y-4 animate-slide-up text-left"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-1.5">

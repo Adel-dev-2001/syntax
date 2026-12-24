@@ -84,7 +84,7 @@ export const MemoryTab: React.FC<MemoryTabProps> = ({
               }
             }}
             placeholder="e.g. Prefer algorithms in C++ with space and time complexity..."
-            className="flex-1 bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-sm"
+            className="flex-1 min-w-0 bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-base sm:text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-sm"
           />
           <button
             type="button"

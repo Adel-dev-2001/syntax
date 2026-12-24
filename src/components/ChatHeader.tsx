@@ -64,7 +64,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
     isApiConfigured && !isConnectingUnverified && allUnverified && syncError?.kind === 'auth';
 
   return (
-    <header className="h-14 bg-white/40 dark:bg-[#0c0d12]/40 backdrop-blur-md px-3.5 flex items-center justify-between z-20 transition-all select-none shadow-[0_4px_25px_rgba(99,102,241,0.03)] dark:shadow-[0_4px_25px_rgba(99,102,241,0.05)]">
+    <header className="flex-shrink-0 min-h-14 pt-[env(safe-area-inset-top)] bg-white/40 dark:bg-[#0c0d12]/40 backdrop-blur-md px-3 sm:px-3.5 flex items-center justify-between z-20 transition-all select-none shadow-[0_4px_25px_rgba(99,102,241,0.03)] dark:shadow-[0_4px_25px_rgba(99,102,241,0.05)]">
       {/* Left: Sidebar Toggle (when collapsed) and Active Model Status */}
       <div className="flex items-center gap-1.5 min-w-0">
         {!sidebarOpen && (

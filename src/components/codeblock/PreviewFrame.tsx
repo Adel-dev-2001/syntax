@@ -44,7 +44,7 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
 
           <div className="relative overflow-hidden">
             {isFullscreen ? (
-              <div className="w-full h-[480px] sm:h-[540px] bg-black flex items-center justify-center text-xs text-zinc-400 font-sans">
+              <div className="w-full h-[360px] sm:h-[480px] md:h-[540px] bg-black flex items-center justify-center text-xs text-zinc-400 font-sans">
                 Preview is open in fullscreen mode.
               </div>
             ) : (
@@ -54,7 +54,7 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
                 srcDoc={executableHtml}
                 title="Interactive App Sandbox"
                 sandbox="allow-scripts allow-forms allow-modals"
-                className="w-full h-[480px] sm:h-[540px] border-none bg-black block"
+                className="w-full h-[360px] sm:h-[480px] md:h-[540px] border-none bg-black block"
               />
             )}
 
@@ -131,31 +131,20 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
       {isFullscreen && (
         <div
           dir="ltr"
-          className="fixed inset-0 z-[9999] bg-[#090a0f] flex flex-col p-3 sm:p-4 animate-fade-in select-none text-left"
+          className="fixed inset-0 z-[9999] bg-[#090a0f] flex flex-col p-2.5 sm:p-4 pt-[max(0.625rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] animate-fade-in select-none text-left"
         >
-          <button
-            type="button"
-            onClick={onExitFullscreen}
-            className="fixed top-3 right-3 sm:top-4 sm:right-4 z-[99999] flex items-center gap-2 px-3.5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white font-medium text-xs whitespace-nowrap shadow-2xl border border-white/20 transition-all hover:scale-105 active:scale-95 cursor-pointer"
-            title="Exit fullscreen (Esc)"
-          >
-            <X aria-hidden="true" className="w-4 h-4 stroke-[2.5]" />
-            <span className="font-semibold">Exit fullscreen</span>
-            <kbd className="px-1.5 py-0.5 rounded bg-black/40 text-[10px] font-mono">Esc</kbd>
-          </button>
-
-          <div className="flex items-center justify-between gap-2 pb-3 px-2 border-b border-white/10">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 sm:pb-3 px-1 sm:px-2 border-b border-white/10 flex-shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
-              <span className="text-sm font-semibold text-white whitespace-nowrap">
+              <span className="text-xs sm:text-sm font-semibold text-white whitespace-nowrap truncate">
                 Syntax live runner
               </span>
-              <span className="text-xs text-zinc-400 font-mono whitespace-nowrap">
+              <span className="text-[11px] sm:text-xs text-zinc-400 font-mono whitespace-nowrap">
                 ({cleanLang})
               </span>
             </div>
 
-            <div className="flex items-center gap-2 pr-40 sm:pr-48 flex-shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={onRestart}
@@ -204,6 +193,21 @@ export const PreviewFrame: React.FC<PreviewFrameProps> = ({
               >
                 <ExternalLink aria-hidden="true" className="w-4 h-4 flex-shrink-0" />
                 <span className="hidden sm:inline">New tab</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onExitFullscreen}
+                aria-label="Exit fullscreen"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white font-medium text-xs whitespace-nowrap flex-shrink-0 shadow-lg border border-white/20 transition-all active:scale-95 cursor-pointer"
+                title="Exit fullscreen (Esc)"
+              >
+                <X aria-hidden="true" className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
+                <span className="font-semibold hidden sm:inline">Exit fullscreen</span>
+                <span className="font-semibold sm:hidden">Exit</span>
+                <kbd className="hidden sm:inline px-1.5 py-0.5 rounded bg-black/40 text-[10px] font-mono">
+                  Esc
+                </kbd>
               </button>
             </div>
           </div>

@@ -100,7 +100,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
       </div>
 
       <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#1a1a20] border border-zinc-200 dark:border-white/[0.06] space-y-3 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="min-w-0">
             <label
               htmlFor="gemini-api-key-input"
@@ -146,7 +146,7 @@ export const GeneralTab: React.FC<GeneralTabProps> = ({
               setTestStatus('idle');
             }}
             placeholder="AIzaSy..."
-            className="w-full bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm"
+            className="w-full bg-white dark:bg-[#121216] border border-zinc-200 dark:border-white/10 rounded-xl pl-3.5 pr-10 py-2.5 text-base sm:text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm"
           />
           <button
             type="button"

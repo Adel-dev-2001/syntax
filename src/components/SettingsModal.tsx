@@ -112,9 +112,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/50 dark:bg-black/75 backdrop-blur-md animate-fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/50 dark:bg-black/75 backdrop-blur-md animate-fade-in select-none"
     >
-      <div className="w-full max-w-3xl rounded-3xl bg-white dark:bg-[#141418] border border-zinc-200 dark:border-white/10 shadow-2xl flex flex-col md:flex-row h-[600px] max-h-[90vh] overflow-hidden">
+      <div className="w-full max-w-3xl rounded-2xl sm:rounded-3xl bg-white dark:bg-[#141418] border border-zinc-200 dark:border-white/10 shadow-2xl flex flex-col md:flex-row max-h-[92vh] supports-[height:100dvh]:max-h-[calc(100dvh-1.5rem)] md:h-[600px] md:max-h-[90dvh] overflow-hidden">
         <SettingsSidebarNav
           tabs={tabs}
           activeTab={activeTab}
@@ -122,8 +122,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           hasApiKey={Boolean(settings.apiKey.trim())}
         />
 
-        <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#141418]">
-          <div className="p-4 px-6 border-b border-zinc-200 dark:border-white/[0.06] flex items-center justify-between bg-zinc-50/50 dark:bg-[#16161b]/50">
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 bg-white dark:bg-[#141418] overflow-hidden">
+          <div className="flex-shrink-0 p-3.5 px-4 sm:p-4 sm:px-6 border-b border-zinc-200 dark:border-white/[0.06] flex items-center justify-between bg-zinc-50/50 dark:bg-[#16161b]/50">
             <div>
               <h3 className="text-sm font-semibold text-zinc-900 dark:text-white tracking-tight">
                 {tabs.find((t) => t.id === activeTab)?.label}
@@ -144,7 +144,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
 
-          <div className="p-5 md:p-6 overflow-y-auto flex-1 space-y-4 text-xs text-zinc-700 dark:text-zinc-300">
+          <div className="p-4 md:p-6 min-h-0 overflow-y-auto overscroll-contain flex-1 space-y-4 text-xs text-zinc-700 dark:text-zinc-300">
             {activeTab === 'general' && (
               <GeneralTab
                 formData={formData}
@@ -197,7 +197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          <div className="p-4 px-6 bg-zinc-50/50 dark:bg-[#16161b]/50 flex items-center justify-end gap-2.5">
+          <div className="flex-shrink-0 p-3 px-4 sm:p-4 sm:px-6 bg-zinc-50/50 dark:bg-[#16161b]/50 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}

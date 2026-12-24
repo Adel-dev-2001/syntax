@@ -34,7 +34,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   public render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#fafafa] dark:bg-[#0c0d12] text-zinc-900 dark:text-zinc-100 p-6">
+        <div className="min-h-screen supports-[height:100dvh]:min-h-[100dvh] w-full flex items-center justify-center bg-[#fafafa] dark:bg-[#0c0d12] text-zinc-900 dark:text-zinc-100 p-6">
           <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#161720] border border-zinc-200 dark:border-white/10 shadow-xl p-6 space-y-4 text-left">
             <h1 className="text-base font-bold text-zinc-900 dark:text-white">
               Something went wrong
